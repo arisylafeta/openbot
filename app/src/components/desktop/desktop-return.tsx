@@ -1,9 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { useCountdown } from "@/components/plugins/consent-handoff";
 import { buttonVariants } from "@/components/ui/button";
 import { desktopShell } from "@/lib/desktop/shell";
 import { appNameFromKey } from "@/lib/plugins/consent-handoff";
+import { cn } from "@/lib/utils";
 
 /**
  * The link that brings OpenBot Desktop's window forward, on the page it is already showing.
@@ -81,18 +83,23 @@ export function DesktopReturn({
         : null;
 
   return (
-    <main className="grid min-h-svh place-items-center bg-background p-6 text-foreground">
-      <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-        <h1 className="text-xl font-semibold">{heading}</h1>
-        {line ? <p className="text-sm text-muted-foreground">{line}</p> : null}
+    <AuthShell description={line ?? undefined} title={heading}>
+      <div className="flex flex-col items-center gap-4 text-center">
+        {/*
+         * Links drawn as buttons, the size of `PrimaryButton`'s `lg`. Anchors with the button's
+         * classes rather than `PrimaryButton asChild`, which gives the anchor `role="button"`: these
+         * go somewhere, so they stay links.
+         */}
         {handedBack ? (
           <>
-            <p className="text-sm text-muted-foreground" role="status">
+            <p className="text-muted-foreground text-sm" role="status">
               OpenBot opens on its own. You can close this tab.
             </p>
-            {/* An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link. */}
             <a
-              className={buttonVariants({ variant: "outline" })}
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "h-12 gap-2 rounded-full px-6 text-[15px]",
+              )}
               href={DESKTOP_LINK}
             >
               Open OpenBot
@@ -108,7 +115,10 @@ export function DesktopReturn({
               Back to OpenBot in {Math.max(seconds, 0)}
             </p>
             <a
-              className={buttonVariants()}
+              className={cn(
+                buttonVariants(),
+                "h-12 gap-2 rounded-full px-6 text-[15px]",
+              )}
               href={DESKTOP_LINK}
               onClick={(event) => {
                 event.preventDefault();
@@ -120,6 +130,6 @@ export function DesktopReturn({
           </>
         )}
       </div>
-    </main>
+    </AuthShell>
   );
 }

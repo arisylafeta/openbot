@@ -107,7 +107,7 @@ export function SharedUseRequests() {
                     decide.mutate({ id: request.id, decision: "decline" })
                   }
                   size="sm"
-                  variant="outline"
+                  variant="ghost"
                 >
                   Decline
                 </Button>

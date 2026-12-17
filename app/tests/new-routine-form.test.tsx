@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NewRoutinePage } from "@/components/routines/new-routine-page";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
@@ -149,6 +155,15 @@ function serving({
   }) as unknown as typeof fetch;
 }
 
+/**
+ * A person at the keyboard, with no pause between keys. user-event's default waits a timer turn
+ * after every key; on a busy machine each of those turns is late, and a sentence typed that way took
+ * seconds of the test's five.
+ */
+function typist() {
+  return userEvent.setup({ document, delay: null });
+}
+
 /** The router of the last `draw()`, to read where a save went. */
 let router: { state: { location: { pathname: string } } };
 
@@ -174,7 +189,7 @@ function draw({ preset = true } = {}) {
 test("the default answers make a routine", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Send me a summary of yesterday's new leads",
@@ -190,7 +205,7 @@ test("the default answers make a routine", async () => {
 test("an outcome on a schedule makes a goal and its routine", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -218,7 +233,7 @@ test("there is no kind to pick", async () => {
   serving();
   const view = draw();
   await view.findByLabelText("What to do");
-  const user = userEvent.setup({ document });
+  const user = typist();
   const kind = /^(Goal|Check-in)$/;
   // A closed Select draws no options, so open each one and look inside.
   for (const box of view.getAllByRole("combobox")) {
@@ -235,21 +250,29 @@ test("there is no kind to pick", async () => {
   expect(view.queryByRole("radio", { name: "Check-in" })).toBeNull();
 });
 
-/** Opens the Select labelled `label` and picks `option`. */
+/**
+ * Picks `option` in the control labelled `label`: a Select is opened first, and a choice between
+ * tabs (It should, Starts) has its answers on show.
+ */
 async function choose(
   view: ReturnType<typeof draw>,
   user: ReturnType<typeof userEvent.setup>,
   label: string,
   option: string,
 ) {
-  await user.click(await view.findByLabelText(label));
+  const control = await view.findByLabelText(label);
+  if (control.getAttribute("role") === "radiogroup") {
+    await user.click(within(control).getByRole("radio", { name: option }));
+    return;
+  }
+  await user.click(control);
   await user.click(await view.findByRole("option", { name: option }));
 }
 
 test("When something happens asks for a source and an event", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Triage the new issue",
@@ -269,7 +292,7 @@ test("the personal edition, which has no Slack, offers no Slack event", async ()
   for (const edition of ["team", "personal"] as const) {
     serving({ edition });
     const view = draw();
-    const user = userEvent.setup({ document });
+    const user = typist();
     await choose(view, user, "Starts", "When something happens");
     await waitFor(() =>
       expect(
@@ -290,7 +313,7 @@ test("the personal edition, which has no Slack, offers no Slack event", async ()
 test("When something happens makes a goal with that subscription", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Triage the new issue",
@@ -313,7 +336,7 @@ test("When something happens makes a goal with that subscription", async () => {
 test("Now, once makes a goal and runs it", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -332,7 +355,7 @@ test("Now, once makes a goal and runs it", async () => {
 test("When it's done says when a one-off is done", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await view.findByLabelText("What to do");
   await choose(view, user, "Starts", "Now, once");
   expect(
@@ -345,7 +368,7 @@ test("When it's done says when a one-off is done", async () => {
 test("a hidden event does not block a schedule", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await choose(view, user, "Starts", "When something happens");
   await setValue(await view.findByLabelText("Event"), "a".repeat(129));
@@ -361,7 +384,7 @@ test("a hidden event does not block a schedule", async () => {
 test("Only tell you offers a schedule only, and no outcome", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Watch for unanswered customer emails",
@@ -395,7 +418,7 @@ test("Only tell you offers a schedule only, and no outcome", async () => {
 test("How often sets the interval", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await choose(view, user, "How often", "Every 4 hours");
@@ -408,7 +431,7 @@ test("How often sets the interval", async () => {
 test("a long instruction that only tells you is refused on What to do", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await choose(view, user, "It should", "Only tell you");
   await setValue(await view.findByLabelText("What to do"), "a".repeat(1001));
   await user.click(await view.findByRole("button", { name: "Create routine" }));
@@ -427,7 +450,7 @@ test("a long instruction that only tells you is refused on What to do", async ()
 test("Only tell you is absent when an admin turned check-ins off", async () => {
   serving({ proactive: { allowed: false, checkIns: [] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   // Wait for the check-ins answer itself: absence is also what the page shows while it loads.
   await waitFor(() =>
@@ -461,7 +484,7 @@ async function checkInsTurnOff(settings: unknown[] = []) {
 test("a stale Only tell you is held until the person chooses", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await choose(view, user, "It should", "Only tell you");
   expect(await view.findByLabelText("How often")).toBeTruthy();
@@ -478,13 +501,12 @@ test("a stale Only tell you is held until the person chooses", async () => {
   await user.click(view.getByRole("button", { name: "Create routine" }));
   await settleReactWork();
   expect(writes()).toEqual([]);
-  expect(document.activeElement).toBe(does);
-  // Only tell you can't be chosen again.
-  await user.click(does);
-  const tell = await view.findByRole("option", { name: "Only tell you" });
-  expect(tell.getAttribute("aria-disabled")).toBe("true");
+  // It should is a choice between tabs: focus goes to the answer chosen now, its one tab stop.
+  const tell = within(does).getByRole("radio", { name: "Only tell you" });
+  expect(document.activeElement).toBe(tell);
+  expect(tell.getAttribute("aria-checked")).toBe("true");
+  // Pressing Only tell you again changes nothing: it is still held.
   await user.click(tell);
-  await user.keyboard("{Escape}");
   expect(await view.findByText(TELL_OFF)).toBeTruthy();
   await settleReactWork();
   expect(writes()).toEqual([]);
@@ -493,7 +515,7 @@ test("a stale Only tell you is held until the person chooses", async () => {
 test("choosing Act for you after check-ins are off is checked as acting", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Triage the new issue",
@@ -523,7 +545,7 @@ test("choosing Act for you after check-ins are off is checked as acting", async 
 test("switching back to Act for you brings Starts back", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await view.findByLabelText("What to do");
   await choose(view, user, "It should", "Only tell you");
   await view.findByLabelText("How often");
@@ -560,7 +582,7 @@ const watchingInbox = { ...unnamedCheckIn, subject: "Watch my inbox" };
 test("an unnamed Only tell you is made beside the Bot's default check-in, named for what it does", async () => {
   serving({ proactive: { allowed: true, checkIns: [unnamedCheckIn] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Watch   my inbox\nfor invoices",
@@ -582,7 +604,7 @@ test("an unnamed Only tell you is made beside the Bot's default check-in, named 
 test("Only tell you does not take over a check-in the Bot already has", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await user.click(await view.findByRole("button", { name: "Create routine" }));
@@ -610,7 +632,7 @@ test("Only tell you does not take over a check-in the Bot already has", async ()
 test("a named Only tell you is made beside it", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await user.type(await view.findByLabelText("Name"), "Inbox");
@@ -626,7 +648,7 @@ test("a named Only tell you is made beside it", async () => {
 test("acting instead lets that Name through", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await user.click(await view.findByRole("button", { name: "Create routine" }));
@@ -646,7 +668,7 @@ test("acting instead lets that Name through", async () => {
 test("a stale Name error goes once check-ins are off", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await user.click(await view.findByRole("button", { name: "Create routine" }));
@@ -682,7 +704,7 @@ test("after a partial save, Create routine gives way to Go to Routines", async (
     goalDeletes: false,
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -717,7 +739,7 @@ test("a refused schedule takes the goal back, says why, and Create works again",
         : Response.json({ routine: { id: "r1" } }, { status: 201 }),
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -754,7 +776,7 @@ test("the Routines back link waits while the routine is being created", async ()
       }),
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   expect(
     (await view.findByRole("button", { name: "Routines" })).getAttribute(
       "href",
@@ -790,7 +812,7 @@ test("Cancel waits while the routine is being created", async () => {
       }),
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Send me a summary of yesterday's new leads",
@@ -822,7 +844,7 @@ test("after a partial save, a submit does not make a second goal", async () => {
     goalDeletes: false,
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -850,7 +872,7 @@ test("after a partial save, a submit does not make a second goal", async () => {
 
 /** Fills What to do, picks Bot Two in the Bot picker, and presses Create routine. */
 async function saveForBotTwo(view: ReturnType<typeof draw>) {
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Send me a summary of yesterday's new leads",
@@ -871,7 +893,7 @@ test("saving for another Bot lands on that Bot's Routines", async () => {
 test("saving for the Bot it was opened from lands on that Bot's Routines", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Send me a summary of yesterday's new leads",
@@ -892,7 +914,7 @@ test("after a partial save, Go to Routines points at the chosen Bot", async () =
     goalDeletes: false,
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -924,7 +946,7 @@ test("from the Routines page, Go to Routines points at it", async () => {
     goalDeletes: false,
   });
   const view = draw({ preset: false });
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -965,7 +987,7 @@ const refusedSchedule = () =>
 test("after a partial save, every field is disabled", async () => {
   serving({ routines: refusedSchedule, goalDeletes: false });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await partialSave(view, user);
   await settleReactWork();
   const isDisabled = (element: Element) =>
@@ -974,6 +996,8 @@ test("after a partial save, every field is disabled", async () => {
     element.hasAttribute("data-disabled");
   const fields = [
     ...view.getAllByRole("combobox"),
+    // It should and Starts: a choice between tabs, locked as a group.
+    ...view.getAllByRole("radiogroup"),
     ...view.getAllByRole("textbox"),
     view.getByLabelText("Time"),
   ];
@@ -988,7 +1012,7 @@ test("after a partial save, every field is disabled", async () => {
 test("after a partial save, Go to Routines stays on the Bot it was saved for", async () => {
   serving({ routines: refusedSchedule, goalDeletes: false });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(
     await view.findByLabelText("What to do"),
     "Write the quarterly report",
@@ -1016,7 +1040,7 @@ test("after a partial save, Go to Routines stays on the Bot it was saved for", a
 test("after a partial save, Go to Routines is the only way out in the body", async () => {
   serving({ routines: refusedSchedule, goalDeletes: false });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await partialSave(view, user);
   expect(view.queryByRole("button", { name: "Cancel" })).toBeNull();
   expect(view.getAllByRole("button", { name: "Go to Routines" })).toHaveLength(
@@ -1035,26 +1059,30 @@ const NO_MORE_THAN_1000 =
 const NO_MORE_THAN_2000 = "Keep it to 2000 characters or fewer.";
 
 /**
- * Replaces the text of a field: select it all, delete it, paste all but the last character, and
- * type that one. The rules here read what the field holds, not how it got there. Typed whole, each
- * character was its own input event and its own render of the form, and a 2001-character
- * instruction took up to 6.4 seconds on a CI runner against bun's five-second limit.
+ * Replaces the text of a field, as a person who pastes it does: one input, not one per character.
+ * The rules here are about how long an answer is, not how it was typed, and typing 2000 characters
+ * one key at a time re-renders the form 2000 times (seconds alone, far past the timeout under load).
  *
- * The last character is typed because a paste alone goes unseen here: React DOM loads before the
- * test registers its DOM, so it falls back to noticing a change on the next key, not on `input`.
+ * The key let go at the end is what makes React read the paste. `react-dom/client` decides ONCE,
+ * when it is first evaluated, whether the page has `input` events, and this file (like most) imports
+ * it before its `beforeAll` registers happy-dom. Without a DOM it settles on its fallback for old
+ * browsers, which compares a field's value on `keydown`/`keyup` only, so a paste (no key) never
+ * reaches `onChange` and the form still holds the old answer. With `input` events it reads the paste
+ * itself and the key changes nothing. Either way the field holds `value`, with one render.
  */
 async function setValue(element: HTMLElement, value: string) {
-  const user = userEvent.setup({ document, delay: null });
+  const user = typist();
   await user.click(element);
   await user.keyboard("{Control>}a{/Control}{Delete}");
-  if (!value) return;
-  if (value.length > 1) await user.paste(value.slice(0, -1));
-  await user.type(element, value.slice(-1), { skipClick: true });
+  if (value) {
+    await user.paste(value);
+    await user.keyboard("{Shift}");
+  }
 }
 
 /** Empties the Time input, which `user.clear` leaves alone: select it all and delete. */
 async function clearTime(view: ReturnType<typeof draw>) {
-  const user = userEvent.setup({ document, delay: null });
+  const user = typist();
   await user.click(await view.findByLabelText("Time"));
   await user.keyboard("{Control>}a{/Control}{Delete}");
 }
@@ -1088,7 +1116,7 @@ async function expectCleared(view: ReturnType<typeof draw>, message: string) {
 test("the instruction limit follows It should: Act for you clears the Only tell you limit", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await choose(view, user, "It should", "Only tell you");
   await setValue(await view.findByLabelText("What to do"), "a".repeat(1001));
   await refuse(view, user, NO_MORE_THAN_1000);
@@ -1099,7 +1127,7 @@ test("the instruction limit follows It should: Act for you clears the Only tell 
 test("the instruction limit follows It should: Only tell you tightens it", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await setValue(await view.findByLabelText("What to do"), "a".repeat(1001));
   expect(view.queryByText(NO_MORE_THAN_1000)).toBeNull();
   await choose(view, user, "It should", "Only tell you");
@@ -1109,7 +1137,7 @@ test("the instruction limit follows It should: Only tell you tightens it", async
 test("the instruction limit follows Done when: filling it lifts the routine limit", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await setValue(await view.findByLabelText("What to do"), "a".repeat(2001));
   await refuse(view, user, NO_MORE_THAN_2000);
   await user.type(
@@ -1122,7 +1150,7 @@ test("the instruction limit follows Done when: filling it lifts the routine limi
 test("the instruction limit follows Done when: emptying it brings the routine limit back", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await setValue(await view.findByLabelText("What to do"), "a".repeat(2001));
   await setValue(await view.findByLabelText("Done when (optional)"), "A link.");
   expect(view.queryByText(NO_MORE_THAN_2000)).toBeNull();
@@ -1136,7 +1164,7 @@ test("the instruction limit follows Done when: emptying it brings the routine li
 test("the instruction limit follows Starts: an event lifts the routine limit", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await setValue(await view.findByLabelText("What to do"), "a".repeat(2001));
   await refuse(view, user, NO_MORE_THAN_2000);
   await choose(view, user, "Starts", "When something happens");
@@ -1147,7 +1175,7 @@ test("the instruction limit follows Starts: an event lifts the routine limit", a
 test("the instruction limit follows Starts: Now, once lifts the routine limit", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await setValue(await view.findByLabelText("What to do"), "a".repeat(2001));
   await refuse(view, user, NO_MORE_THAN_2000);
   await choose(view, user, "Starts", "Now, once");
@@ -1157,7 +1185,7 @@ test("the instruction limit follows Starts: Now, once lifts the routine limit", 
 test("the instruction limit follows Starts: a schedule tightens an event's limit", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await choose(view, user, "Starts", "When something happens");
   await setValue(await view.findByLabelText("What to do"), "a".repeat(2001));
   expect(view.queryByText(NO_MORE_THAN_2000)).toBeNull();
@@ -1168,7 +1196,7 @@ test("the instruction limit follows Starts: a schedule tightens an event's limit
 test("Time follows When: Every hour does not ask for one", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await clearTime(view);
   await refuse(view, user, "Choose a time.");
@@ -1179,7 +1207,7 @@ test("Time follows When: Every hour does not ask for one", async () => {
 test("Time follows When: Every day asks for it again", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await clearTime(view);
   await refuse(view, user, "Choose a time.");
@@ -1192,7 +1220,7 @@ test("Time follows When: Every day asks for it again", async () => {
 test("Time follows Starts: an event does not ask for one", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await clearTime(view);
   await refuse(view, user, "Choose a time.");
@@ -1204,7 +1232,7 @@ test("Time follows Starts: an event does not ask for one", async () => {
 test("Time follows It should: Only tell you does not ask for one", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await clearTime(view);
   await refuse(view, user, "Choose a time.");
@@ -1215,7 +1243,7 @@ test("Time follows It should: Only tell you does not ask for one", async () => {
 test("Event follows Starts: a schedule does not ask for one", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await choose(view, user, "Starts", "When something happens");
   await refuse(view, user, "Say which event starts it.");
@@ -1226,7 +1254,7 @@ test("Event follows Starts: a schedule does not ask for one", async () => {
 test("Event follows It should: Only tell you does not ask for one", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await choose(view, user, "Starts", "When something happens");
   await refuse(view, user, "Say which event starts it.");
@@ -1237,7 +1265,7 @@ test("Event follows It should: Only tell you does not ask for one", async () => 
 test("Done when follows It should: Only tell you does not measure it", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await setValue(
     await view.findByLabelText("Done when (optional)"),
@@ -1251,7 +1279,7 @@ test("Done when follows It should: Only tell you does not measure it", async () 
 test("Name follows Bot: another Bot has no such check-in", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await refuse(view, user, SAME_CHECK_IN_TEXT);
@@ -1281,7 +1309,7 @@ async function expectStill(view: ReturnType<typeof draw>, message: string) {
 test("Time drawn again after Every hour clears its message once a time is chosen", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await clearTime(view);
   await refuse(view, user, "Choose a time.");
@@ -1302,7 +1330,7 @@ test("Time drawn again after Every hour clears its message once a time is chosen
 test("Event drawn again after a schedule clears its message once an event is named", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await choose(view, user, "Starts", "When something happens");
   await refuse(view, user, SAY_WHICH_EVENT);
@@ -1317,7 +1345,7 @@ test("Event drawn again after a schedule clears its message once an event is nam
 test("Done when drawn again after Only tell you clears its message once it is short enough", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await setValue(
     await view.findByLabelText("Done when (optional)"),
@@ -1335,7 +1363,7 @@ test("Done when drawn again after Only tell you clears its message once it is sh
 test("an Event nobody worked on says nothing when Starts comes back to it", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await choose(view, user, "Starts", "When something happens");
   await choose(view, user, "Starts", "On a schedule");
@@ -1351,7 +1379,7 @@ test("an Event nobody worked on says nothing when Starts comes back to it", asyn
 test("an empty What to do keeps its message while other answers change", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await refuse(view, user, SAY_WHAT);
   await choose(view, user, "Starts", "Now, once");
   await expectStill(view, SAY_WHAT);
@@ -1366,7 +1394,7 @@ test("an empty What to do keeps its message while other answers change", async (
 test("a long Name keeps its message when the Bot changes", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send it");
   await setValue(await view.findByLabelText("Name"), "a".repeat(101));
   await refuse(view, user, NAME_TOO_LONG);
@@ -1384,7 +1412,7 @@ test("a Name that still clashes keeps its message when the Bot or It should chan
     },
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await refuse(view, user, SAME_CHECK_IN_TEXT);
@@ -1408,7 +1436,7 @@ async function checkInsTurnOn(settings: unknown[] = []) {
 test("It should follows check-ins: turned back on, Only tell you can go on", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await checkInsTurnOff();
@@ -1420,7 +1448,7 @@ test("It should follows check-ins: turned back on, Only tell you can go on", asy
 test("Name follows check-ins: turned back on, the clash is back", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Watch my inbox");
   await choose(view, user, "It should", "Only tell you");
   await refuse(view, user, SAME_CHECK_IN_TEXT);
@@ -1435,7 +1463,7 @@ test("an uncertain routine save locks the form and links to the chosen Bot", asy
     routines: () => Response.json({ error: "Unavailable" }, { status: 503 }),
   });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await user.type(await view.findByLabelText("What to do"), "Send the digest");
   await choose(view, user, "Bot", "Bot Two");
   await user.click(await view.findByRole("button", { name: "Create routine" }));
@@ -1461,7 +1489,7 @@ test("an uncertain routine save locks the form and links to the chosen Bot", asy
 test("Create stays enabled with a message showing, and pressing it goes to the first field that has one", async () => {
   serving();
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await clearTime(view);
   const create = await createButton(view);
   await user.click(create);
@@ -1484,7 +1512,7 @@ test("Create stays enabled with a message showing, and pressing it goes to the f
 test("each message is tied to its control", async () => {
   serving({ proactive: { allowed: true, checkIns: [watchingInbox] } });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   await clearTime(view);
   await user.click(await createButton(view));
   const describedBy = (label: string, message: string) => {
@@ -1516,7 +1544,7 @@ test("each message is tied to its control", async () => {
 test("after a partial save, focus moves to Go to Routines", async () => {
   serving({ routines: refusedSchedule, goalDeletes: false });
   const view = draw();
-  const user = userEvent.setup({ document });
+  const user = typist();
   const goTo = await partialSave(view, user);
   await waitFor(() => expect(document.activeElement).toBe(goTo));
 });

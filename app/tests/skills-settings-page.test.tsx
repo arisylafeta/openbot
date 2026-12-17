@@ -126,6 +126,11 @@ function draw(
 }
 
 /** The card of rows under a section heading. */
+/** A row's title line: the words (in their own truncating span) and the mark beside them. */
+function titleLine(words: HTMLElement) {
+  return words.closest("[data-slot=item-title]") as HTMLElement;
+}
+
 function section(view: ReturnType<typeof draw>, heading: string) {
   const title = view.getByRole("heading", { name: heading });
   return title.closest("section") as HTMLElement;
@@ -136,9 +141,9 @@ test("your written and learned skills are one list, each marked with how it was 
   await view.findByRole("heading", { name: "Skills" });
   const yours = section(view, "Your skills");
   const written = within(yours).getByText("Weekly report");
-  expect(written.textContent).toContain("Written");
+  expect(titleLine(written).textContent).toContain("Written");
   const learned = within(yours).getByText("Refund order");
-  expect(learned.textContent).toContain("Learned");
+  expect(titleLine(learned).textContent).toContain("Learned");
   // The admin's skill is not yours: it is under Workspace skills, unmarked and read-only.
   expect(within(yours).queryByText("Onboarding")).toBeNull();
   const workspace = section(view, "Workspace skills");
@@ -150,7 +155,7 @@ test("in the personal edition, the skills written for every Bot are yours too, a
   await view.findByRole("heading", { name: "Skills" });
   const yours = section(view, "Your skills");
   const everyBot = within(yours).getByText("Onboarding");
-  expect(everyBot.textContent).toContain("Written");
+  expect(titleLine(everyBot).textContent).toContain("Written");
   expect(everyBot.closest("a")?.getAttribute("href")).toBe(
     "/skills/onboarding",
   );

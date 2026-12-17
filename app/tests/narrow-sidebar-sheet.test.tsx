@@ -17,7 +17,6 @@ import {
 import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
-import { TeamFeaturesDialog } from "@/components/edition/team-features-dialog";
 import { SidebarToggle } from "@/components/layout/sidebar-toggle";
 import { NewOrganizationDialog } from "@/components/organizations/new-organization-dialog";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -61,8 +60,6 @@ beforeAll(() => {
     url: "http://localhost/",
     width: 520,
     height: 840,
-    // The business dialog's booking calendar keeps its address but never fetches it.
-    settings: { navigation: { disableChildFrameNavigation: true } },
   });
   globalThis.WebSocket = OfflineWebSocket as unknown as typeof WebSocket;
 });
@@ -110,7 +107,7 @@ function renderNarrowApp(
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   clients.push(queryClient);
-  // The personal edition, as on the Windows install: OpenBot for Business sits in the account menu.
+  // The personal edition, as on the Windows install.
   queryClient.setQueryData(deploymentKeys.capabilities(), {
     generativeUi: true,
     selfHostBanner: false,
@@ -188,7 +185,6 @@ function renderNarrowApp(
           <AppSidebar />
           {/* The page's own Show sidebar button, which is how a narrow window opens the sheet. */}
           <SidebarToggle />
-          <TeamFeaturesDialog />
           <NewOrganizationDialog />
         </SidebarProvider>
       ),
@@ -261,21 +257,6 @@ test("Settings in the account menu closes the sheet and opens Settings", async (
   );
   await app.sheetCloses();
   expect(app.router.state.location.pathname).toBe("/settings");
-});
-
-test("OpenBot for Business in the account menu closes the sheet and opens its dialog", async () => {
-  const app = renderNarrowApp();
-  const sheet = await app.openSheet();
-  await app.user.click(
-    within(sheet).getByRole("button", { name: /Dana Fresh/ }),
-  );
-  const menu = await app.view.findByRole("menu");
-  await app.user.click(
-    within(menu).getByRole("menuitem", { name: "OpenBot for Business" }),
-  );
-  await app.sheetCloses();
-  await app.view.findByRole("dialog", { name: "OpenBot for Business" });
-  expect(app.router.state.location.pathname).toBe("/channel/models");
 });
 
 test("New organization in the account menu closes the sheet and opens its dialog", async () => {

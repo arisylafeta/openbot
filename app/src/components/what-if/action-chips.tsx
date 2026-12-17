@@ -38,7 +38,8 @@ import { cn } from "@/lib/utils";
  * here, and every chip can be changed, so the action that is checked is the one the admin confirmed.
  *
  * Each chip holds only what this OpenBot has: its Bots, people, teams, apps and tools. The same chip
- * shape as the Audit page's filters, wrapping onto as many lines as the column needs.
+ * shape as the Audit page's filters, wrapping onto as many lines as the column needs: every chip is
+ * a 32px pill, 8px from the next.
  *
  * "Runs as" is a person, or anyone in one of the organization's teams. A team is chosen and shown by
  * its name and kept as `team:<id>`. Directory groups are from before there were teams: one an action
@@ -84,7 +85,10 @@ export function ActionChips({
           : null;
 
   return (
-    <div className="flex flex-wrap gap-2" data-what-if-chips>
+    <div
+      className="flex flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch"
+      data-what-if-chips
+    >
       <MenuChip
         chip="bot"
         empty={!bot}
@@ -331,20 +335,43 @@ export function ActionChips({
   );
 }
 
-const CHIP = "inline-flex items-center rounded-lg text-secondary-foreground";
+/*
+ * On a phone the chips are a stack of labelled rows, the label at the start and the value at the
+ * end: wrapped, six chips of different widths fell into ragged lines nobody reads in order.
+ */
+const CHIP = "inline-flex max-w-full max-sm:w-full";
+
+/** The pill itself: the trigger button, so the whole chip is the thing pressed. */
+const PILL =
+  "h-8 max-w-full rounded-full px-3 font-normal max-sm:w-full max-sm:justify-start";
 
 function chipTone(empty: boolean | undefined) {
-  // A chip still to fill is drawn as a gap, the way Add filter is: a dashed outline, no fill.
+  // A chip still to fill is an outline with nothing in it; a filled one is a tonal pill.
   return empty
-    ? "border border-border border-dashed bg-transparent"
-    : "bg-secondary";
+    ? "border-hairline bg-transparent hover:bg-surface-hover"
+    : "bg-inset hover:bg-surface-hover";
 }
 
-function ChipText({ title, value }: { title: string; value: string }) {
+function ChipText({
+  title,
+  value,
+  empty,
+}: {
+  title: string;
+  value: string;
+  empty?: boolean;
+}) {
   return (
     <>
-      <span className="text-muted-foreground">{title}:</span>
-      <span className="max-w-48 truncate">{value}</span>
+      <span className="text-muted-foreground max-sm:mr-auto">{title}:</span>
+      <span
+        className={cn(
+          "max-w-48 truncate",
+          empty ? "text-muted-foreground" : "font-medium text-foreground",
+        )}
+      >
+        {value}
+      </span>
     </>
   );
 }
@@ -364,12 +391,18 @@ function MenuChip({
   children: ReactNode;
 }) {
   return (
-    <span className={cn(CHIP, chipTone(empty))} data-what-if-chip={chip}>
+    <span className={CHIP} data-what-if-chip={chip}>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button className="font-normal" size="sm" variant="ghost" />}
+          render={
+            <Button
+              className={cn(PILL, chipTone(empty))}
+              size="sm"
+              variant="ghost"
+            />
+          }
         >
-          <ChipText title={title} value={value} />
+          <ChipText empty={empty} title={title} value={value} />
           <IconChevronDown className="text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="max-h-80 w-auto min-w-56 max-w-80">
@@ -384,7 +417,12 @@ function MenuChip({
 function StaticChip({ title, value }: { title: string; value: string }) {
   return (
     <span
-      className={cn(CHIP, "h-7 gap-1 bg-secondary/60 px-2.5 text-[0.8rem]")}
+      className={cn(
+        CHIP,
+        "h-8 items-center gap-1.5 rounded-full px-3 text-sm",
+        chipTone(false),
+        "hover:bg-inset",
+      )}
       data-what-if-chip="effect"
     >
       <ChipText title={title} value={value} />
@@ -416,7 +454,7 @@ function TextChip({
   const [draft, setDraft] = useState(value);
   const id = useId();
   return (
-    <span className={cn(CHIP, chipTone(empty))} data-what-if-chip={chip}>
+    <span className={CHIP} data-what-if-chip={chip}>
       <Popover
         onOpenChange={(next) => {
           setOpen(next);
@@ -425,9 +463,16 @@ function TextChip({
         open={open}
       >
         <PopoverTrigger
-          render={<Button className="font-normal" size="sm" variant="ghost" />}
+          render={
+            <Button
+              className={cn(PILL, chipTone(empty))}
+              size="sm"
+              variant="ghost"
+            />
+          }
         >
           <ChipText
+            empty={empty || !value}
             title={title}
             value={value || (optional ? "Any" : "Enter")}
           />
@@ -458,7 +503,7 @@ function TextChip({
               value={draft}
             />
             <div>
-              <Button size="sm" type="submit">
+              <Button size="sm" type="submit" variant="secondary">
                 Apply
               </Button>
             </div>

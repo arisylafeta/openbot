@@ -30,13 +30,14 @@ import { ComputerTools } from "@/lib/copilot/computer-tools";
 import { GALLERY_COMPONENTS } from "@/lib/copilot/gallery-registry";
 import { GalleryTools } from "@/lib/copilot/gallery-tools";
 import { queryClient } from "@/query-client";
+import { MY_CAPABILITIES_PATH } from "./admin-settings-api";
 import {
   approvalInboxResponse,
   COMPUTER_STEPS_PATH,
   computerStepResponse,
 } from "./approvals-api";
 import { botGrantsPath, botGrantsResponse } from "./bot-grants-api";
-import { answerBotsList } from "./bots-api";
+import { answerBotsList, botPath, botResponse } from "./bots-api";
 import {
   ANNOUNCE_COMPONENTS_PATH,
   announcedResponse,
@@ -296,6 +297,15 @@ beforeAll(() => {
         return NativeResponse.json({ botId: bot, state: "ready" });
       const bots = answerBotsList(url, init, { visible: [] });
       if (bots) return bots;
+      /*
+       * The person's own Bot, and what the deployment allows them. Every run reads both before it is
+       * sent (`factsFor` in lib/copilot/bot-offer.ts); answered 404 they are refetched behind every
+       * step, each waiting out the query's one retry, and a three-step turn ran past the test's time.
+       */
+      if (url.pathname === botPath(bot))
+        return botResponse({ id: bot, visibility: "private", canManage: true });
+      if (url.pathname === MY_CAPABILITIES_PATH)
+        return NativeResponse.json({ capabilities: {}, enforced: false });
       if (url.pathname === botGrantsPath(bot)) return botGrantsResponse();
       if (
         /^\/api\/v2\/organizations\/default\/conversations\/[^/]+\/voice-sessions$/.test(

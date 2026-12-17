@@ -10,6 +10,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandName } from "@/components/edition/brand-name";
+import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
 import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
@@ -46,12 +47,7 @@ import {
 import { useChannelEvents } from "@/lib/channels/use-channel-events";
 import { appConfig } from "@/lib/generated/application-config";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
-import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
-import {
-  isNavigationLink,
-  type NavigationLink,
-  useNavigationItems,
-} from "@/lib/navigation";
+import { type NavigationItem, useNavigationItems } from "@/lib/navigation";
 import {
   useOrganizationChoices,
   useWaitingInvitationCount,
@@ -67,19 +63,15 @@ import {
   recordingTooltip,
   useLiveRecording,
 } from "../browser/browser-nav-item";
-import { navigationRender } from "../edition/team-features-dialog";
 import { Button } from "../ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
-import {
-  AccountMenu,
-  accountMenuClassName,
-  accountMenuItemClassName as userMenuItemClassName,
-} from "./account-label";
+import { AccountMenu, accountMenuClassName } from "./account-label";
 import { Channel } from "./channel";
 import { ChannelPagination } from "./channel-pagination";
 import { useSignOut } from "./use-sign-out";
 
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
+
+const userMenuItemClassName = "gap-2.5";
 
 /**
  * Cap layout animation because `layout` measures every animated row on each reorder.
@@ -260,21 +252,23 @@ function SearchResults({
 
   if (!settled || results.isPending) {
     return (
-      <p role="status" className="px-2 py-3 text-xs text-muted-foreground">
-        Searching…
+      <p className="px-2.5 py-2 text-xs" role="status">
+        <span className="liquid-shimmer-text">Searching…</span>
       </p>
     );
   }
   if (!results.data) {
     return (
-      <div className="px-2 py-3 text-center">
-        <p role="alert" className="mb-2 text-xs text-muted-foreground">
+      <div className="flex flex-col items-start gap-2 px-2.5 py-2">
+        <p
+          className="text-muted-foreground text-xs leading-relaxed"
+          role="alert"
+        >
           {results.error?.message || "Couldn't search your conversations."}
         </p>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
-          className="w-full text-xs"
           disabled={results.isFetching}
           onClick={() => void results.refetch()}
         >
@@ -285,15 +279,13 @@ function SearchResults({
   }
   if (results.data.length === 0) {
     return (
-      <div className="py-4">
-        <Empty className="border border-dashed min-h-[40dvh]">
-          <EmptyHeader>
-            <EmptyTitle>No conversations match your search</EmptyTitle>
-            <EmptyDescription className="text-pretty">
-              {`No conversation has “${term}” in its name or recent messages.`}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+      <div className="px-2.5 py-2">
+        <p className="font-medium text-sm">
+          No conversations match your search
+        </p>
+        <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+          {`No conversation has “${term}” in its name or recent messages.`}
+        </p>
       </div>
     );
   }
@@ -376,7 +368,7 @@ function PrimaryNavItem({
   tooltip,
   children,
 }: {
-  item: NavigationLink;
+  item: NavigationItem;
   tooltip?: React.ComponentProps<typeof SidebarMenuButton>["tooltip"];
   children?: React.ReactNode;
 }) {
@@ -385,21 +377,35 @@ function PrimaryNavItem({
       <SidebarMenuButton
         // No hover fill under a pointer that has not moved since the page changed (see
         // usePointerRestingSinceNavigation); the open page's row keeps its own.
-        className="hover:bg-foreground/5 h-10 group-data-[pointer-resting]/footer-menu:hover:bg-transparent group-data-[pointer-resting]/footer-menu:data-[status=active]:hover:bg-foreground/5"
+        className="h-9 gap-2.5 text-sidebar-foreground/85 max-md:h-11 group-data-[pointer-resting]/footer-menu:hover:bg-transparent group-data-[pointer-resting]/footer-menu:data-[status=active]:hover:bg-surface-selected"
         render={(props) => (
           <Link
             {...props}
             to={item.to}
-            activeProps={{ className: "bg-foreground/5" }}
+            activeProps={{
+              className:
+                "bg-surface-selected font-medium text-foreground hover:bg-surface-selected [&_[data-nav-icon]]:text-foreground",
+            }}
           />
         )}
         tooltip={tooltip}
       >
-        <div className="size-[28px] flex items-center justify-center">
+        <div
+          className="flex size-7 items-center justify-center text-muted-foreground transition-colors duration-fast group-hover/menu-button:text-foreground [&_svg]:size-5! [&_svg]:stroke-[1.75]"
+          data-nav-icon
+        >
           <item.icon />
         </div>
         <span className="text-sm">{item.label}</span>
-        {children}
+        {/*
+         * What the row carries at its end (a count, a dot), centred on the label's line: a count
+         * is a 20px capsule with its digit dead centre, whatever line-height it arrived with.
+         */}
+        {children ? (
+          <span className="ml-auto flex shrink-0 items-center *:ml-0 [&>.tabular-nums]:grid [&>.tabular-nums]:h-5 [&>.tabular-nums]:min-w-5 [&>.tabular-nums]:place-items-center [&>.tabular-nums]:leading-none">
+            {children}
+          </span>
+        ) : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -409,7 +415,7 @@ function PrimaryNavItem({
  * The Skills entry. While any of the person's Recorders records, it carries a red dot named for the recording, and a
  * tooltip saying the same, as the Teach a Bot entry once did. Nothing extra otherwise.
  */
-function SkillsNavItem({ item }: { item: NavigationLink }) {
+function SkillsNavItem({ item }: { item: NavigationItem }) {
   const recording = useLiveRecording();
   return (
     <PrimaryNavItem
@@ -468,23 +474,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <Sidebar variant="inset" {...props}>
-      <SidebarHeader className="h-12 p-2">
+      <SidebarHeader className="h-13 justify-center p-2">
         <SidebarMenu>
           <SidebarMenuItem className="flex flex-row gap-1.5">
             {/* The same hover as every other row in the sidebar, not the menu button's accent tint. */}
             <SidebarMenuButton
-              className="font-semibold text-[14px] tracking-tighter h-full leading-tight hover:bg-foreground/5 hover:text-sidebar-foreground active:bg-foreground/5 active:text-sidebar-foreground"
+              className="h-9 font-semibold text-base leading-tight tracking-[-0.02em]"
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
                   <BrandName>{appConfig.brand.productName}</BrandName>
                 </Link>
               )}
             />
-            {/* Square, as tall as the name beside it, with the sidebar's hover rather than `muted`, which
-                is nearly the sidebar's own colour. */}
+            {/* A round 36px button as tall as the name beside it. */}
             <Button
               aria-label="New conversation"
-              className="aspect-square h-full w-auto hover:bg-foreground/5 dark:hover:bg-foreground/5"
+              className="text-muted-foreground hover:text-foreground"
               size="icon"
               variant="ghost"
               render={(props) => (
@@ -492,21 +497,25 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   {...props}
                   to="/channel/new"
                   activeProps={{
-                    className: "bg-foreground/5",
+                    className: "bg-surface-selected text-foreground",
                   }}
                 />
               )}
             >
-              <IconPlus />
+              <IconPlus className="size-[18px]" stroke={1.75} />
             </Button>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent ref={scrollRoot} className="scroll-fade-b">
+      <SidebarContent
+        // The list dissolves into the navigation under it instead of being cut by it.
+        className="[mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
+        ref={scrollRoot}
+      >
         <SidebarMenu>
           <SidebarGroup className="gap-px">
             <SidebarMenuItem>
-              <InputGroup className="bg-background text-sm rounded-lg h-9">
+              <InputGroup className="h-9 bg-[color-mix(in_oklch,var(--card)_50%,transparent)] text-sm dark:bg-(--glass-field-fill)">
                 <InputGroupInput
                   aria-label="Search conversations"
                   aria-describedby={
@@ -529,7 +538,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             {searching ? (
               <p
                 id="conversation-search-scope"
-                className="px-2 pt-1.5 text-xs text-muted-foreground"
+                className="px-2.5 pt-2 text-muted-foreground text-xs"
               >
                 {searchable ? SEARCH_SCOPE : SEARCH_HINT}
               </p>
@@ -552,15 +561,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  * holding a typo, a person reads their conversations as gone.
                  */}
                 {channels.data?.length === 0 ? (
-                  <div className="py-4">
-                    <Empty className="border border-dashed min-h-[40dvh]">
-                      <EmptyHeader>
-                        <EmptyTitle>No conversations yet</EmptyTitle>
-                        <EmptyDescription className="text-pretty">
-                          Start a conversation with a Bot and it shows up here.
-                        </EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
+                  /*
+                   * One quiet line where the rows will be, no box: an empty list is not a thing
+                   * that failed, and a tall placeholder pushed the navigation off its place.
+                   */
+                  <div className="px-2.5 py-2">
+                    <p className="font-medium text-sm">No conversations yet</p>
+                    <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+                      Start a conversation with a Bot and it shows up here.
+                    </p>
                   </div>
                 ) : null}
                 <AnimatePresence initial={false}>
@@ -586,11 +595,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu
-          className="group/footer-menu gap-px"
+          className="group/footer-menu gap-0.5"
           data-pointer-resting={pointerResting || undefined}
         >
           {navigation
-            .filter(isNavigationLink)
             .filter((item) => item.section === "primary")
             .map((item) =>
               // Skills says when a recording is live: teaching a Bot a task is how a skill is recorded.
@@ -630,15 +638,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <DropdownMenuItem
                       className={userMenuItemClassName}
                       key={item.id}
-                      nativeButton={item.kind === "dialog"}
-                      // A link closes a narrow window's sheet as it is followed; a dialog has to
-                      // close it itself, or the sheet waits behind the dialog.
-                      render={navigationRender(
-                        item,
-                        item.kind === "dialog"
-                          ? { onClick: () => setOpenMobile(false) }
-                          : {},
-                      )}
+                      // A link closes a narrow window's sheet as it is followed.
+                      render={<Link to={item.to} />}
                     >
                       <item.icon />
                       <BrandName>{item.label}</BrandName>

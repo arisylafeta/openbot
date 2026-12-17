@@ -104,12 +104,14 @@ test("says what it lists, and does not claim the Bot has done nothing", async ()
     edition: "personal",
     role: "admin",
   });
-  expect(view.queryByText("Nothing has finished yet.")).toBeNull();
   expect(
     view.getByText(
       "Tasks, routines and check-ins show up here once this Bot starts them.",
     ),
   ).toBeTruthy();
+  expect(view.queryByText("Nothing has finished yet.")).toBeNull();
+  // And the way to what it did do is still on the page.
+  expect(view.getByText("Every action this Bot took")).toBeTruthy();
 });
 
 test("in the personal edition, links to Settings › Activity narrowed to this Bot", async () => {

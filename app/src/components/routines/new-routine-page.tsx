@@ -8,6 +8,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { Notice, PrimaryButton } from "@/components/liquid";
 import {
   ScheduleWhen,
   useRoutineForm,
@@ -19,6 +20,7 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -52,6 +54,7 @@ import {
   type RoutineFormValues,
   routineFormSchema,
   STARTS,
+  scheduleSentence,
 } from "@/lib/routines/form";
 import { CHECK_IN_INTERVALS } from "@/lib/routines/merged";
 import {
@@ -61,6 +64,7 @@ import {
 import { checkInSubject, planRoutine } from "@/lib/routines/plan";
 import { openingOf } from "@/lib/voice/cut";
 import { queryClient } from "@/query-client";
+import { ChoiceTabs } from "./choice-tabs";
 
 /** The conversations a routine for this Bot may post in: live ones the Bot is in. */
 function conversationsWith(
@@ -307,9 +311,14 @@ export function NewRoutinePage({
   useEffect(() => {
     if (attempts === focusedFor.current) return;
     focusedFor.current = attempts;
-    formRef.current
-      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-      ?.focus();
+    const first = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    // A choice between tabs is a group: its tab stop is the answer chosen now.
+    (first?.getAttribute("role") === "radiogroup"
+      ? first.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+      : first
+    )?.focus();
   }, [attempts]);
   useEffect(() => {
     if (saved) goToRoutines.current?.focus();
@@ -341,11 +350,11 @@ export function NewRoutinePage({
         {/* Sections rather than one card, as New skill is: who does it and what, when it starts,
             when it is done, and where it shows up. Each is one decision with room for its words. */}
         <PageSection
-          className="mt-0"
+          className="mt-0 md:mt-0"
           description="Pick the Bot that does the work, and say what one run of it is."
           title="What it does"
         >
-          <PageCard className="mt-4">
+          <PageCard className="mt-3">
             <FieldGroup>
               <form.Field name="agentId">
                 {(field) => {
@@ -455,44 +464,27 @@ export function NewRoutinePage({
                         const isInvalid = field.name in shown;
                         return (
                           <Field data-invalid={isInvalid}>
-                            <FieldLabel htmlFor={field.name}>
-                              It should
-                            </FieldLabel>
-                            <Select
-                              disabled={saved}
-                              items={DOES_LABEL}
-                              onValueChange={(value) =>
-                                field.handleChange(value as Does)
+                            <FieldTitle>It should</FieldTitle>
+                            {/* Two answers, so both are on show. Once check-ins are off, Only tell
+                                you can't be chosen: the field is only still drawn while it is the
+                                answer, and the one other answer takes the field away. */}
+                            <ChoiceTabs<Does>
+                              aria-label="It should"
+                              describedBy={
+                                isInvalid ? errorId(field.name) : undefined
                               }
+                              disabled={saved}
+                              id={field.name}
+                              invalid={isInvalid}
+                              onValueChange={(value) =>
+                                field.handleChange(value)
+                              }
+                              options={DOES.map((choice) => ({
+                                value: choice,
+                                label: DOES_LABEL[choice],
+                              }))}
                               value={field.state.value}
-                            >
-                              <SelectTrigger
-                                aria-invalid={isInvalid}
-                                aria-describedby={
-                                  isInvalid ? errorId(field.name) : undefined
-                                }
-                                className="w-full"
-                                id={field.name}
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectGroup>
-                                  {/* Once check-ins are off, Only tell you can't be chosen. It stays listed:
-                                        the Select resets a value whose item goes away, which would switch
-                                        it to Act for you without asking. */}
-                                  {DOES.map((choice) => (
-                                    <SelectItem
-                                      disabled={choice === "tell" && !allowed}
-                                      key={choice}
-                                      value={choice}
-                                    >
-                                      {DOES_LABEL[choice]}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
+                            />
                             {field.state.value === "tell" ? (
                               <FieldDescription>
                                 It reads and raises what needs you. It changes
@@ -525,7 +517,7 @@ export function NewRoutinePage({
               }
               title={does === "tell" ? "How often it looks" : "When it starts"}
             >
-              <PageCard className="mt-4">
+              <PageCard className="mt-3">
                 <FieldGroup>
                   {/* Only tell you has no start of its own, only how often it looks. */}
                   <form.Subscribe
@@ -579,33 +571,21 @@ export function NewRoutinePage({
                           <form.Field name="starts">
                             {(field) => (
                               <Field>
-                                <FieldLabel htmlFor={field.name}>
-                                  Starts
-                                </FieldLabel>
-                                <Select
+                                <FieldTitle>Starts</FieldTitle>
+                                <ChoiceTabs<Starts>
+                                  aria-label="Starts"
                                   disabled={saved}
-                                  items={STARTS_LABEL}
+                                  id={field.name}
                                   onValueChange={(value) =>
-                                    field.handleChange(value as Starts)
+                                    field.handleChange(value)
                                   }
+                                  options={STARTS.map((choice) => ({
+                                    value: choice,
+                                    label: STARTS_LABEL[choice],
+                                  }))}
+                                  stackOnPhone
                                   value={field.state.value}
-                                >
-                                  <SelectTrigger
-                                    className="w-full"
-                                    id={field.name}
-                                  >
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectGroup>
-                                      {STARTS.map((choice) => (
-                                        <SelectItem key={choice} value={choice}>
-                                          {STARTS_LABEL[choice]}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectGroup>
-                                  </SelectContent>
-                                </Select>
+                                />
                               </Field>
                             )}
                           </form.Field>
@@ -753,33 +733,35 @@ export function NewRoutinePage({
                   {(field) => {
                     const isInvalid = field.name in shown;
                     return (
-                      // The box alone, as New skill's instructions are: the section says what it is.
-                      <Field className="mt-4" data-invalid={isInvalid}>
-                        <FieldLabel className="sr-only" htmlFor={field.name}>
-                          Done when (optional)
-                        </FieldLabel>
-                        <Textarea
-                          disabled={saved}
-                          aria-invalid={isInvalid}
-                          aria-describedby={
-                            isInvalid ? errorId(field.name) : undefined
-                          }
-                          id={field.name}
-                          name={field.name}
-                          onBlur={field.handleBlur}
-                          onChange={(event) =>
-                            field.handleChange(event.target.value)
-                          }
-                          placeholder="The report has this quarter's numbers and a source link."
-                          rows={3}
-                          value={field.state.value}
-                        />
-                        {isInvalid ? (
-                          <FieldError id={errorId(field.name)}>
-                            {shown[field.name]}
-                          </FieldError>
-                        ) : null}
-                      </Field>
+                      // The box alone in its card: the section says what it is.
+                      <PageCard className="mt-3">
+                        <Field data-invalid={isInvalid}>
+                          <FieldLabel className="sr-only" htmlFor={field.name}>
+                            Done when (optional)
+                          </FieldLabel>
+                          <Textarea
+                            disabled={saved}
+                            aria-invalid={isInvalid}
+                            aria-describedby={
+                              isInvalid ? errorId(field.name) : undefined
+                            }
+                            id={field.name}
+                            name={field.name}
+                            onBlur={field.handleBlur}
+                            onChange={(event) =>
+                              field.handleChange(event.target.value)
+                            }
+                            placeholder="The report has this quarter's numbers and a source link."
+                            rows={3}
+                            value={field.state.value}
+                          />
+                          {isInvalid ? (
+                            <FieldError id={errorId(field.name)}>
+                              {shown[field.name]}
+                            </FieldError>
+                          ) : null}
+                        </Field>
+                      </PageCard>
                     );
                   }}
                 </form.Field>
@@ -792,7 +774,7 @@ export function NewRoutinePage({
           description="Where each run posts, and what the Routines page calls it."
           title="Where it shows up"
         >
-          <PageCard className="mt-4">
+          <PageCard className="mt-3">
             <FieldGroup>
               <form.Subscribe selector={(state) => state.values.agentId}>
                 {(agentId) => {
@@ -896,61 +878,81 @@ export function NewRoutinePage({
         </PageSection>
 
         {createFromPlan.error ? (
-          <p className="mt-8 text-destructive text-sm" role="alert">
-            {createFromPlan.error.message}
-          </p>
+          <Notice className="mt-6">{createFromPlan.error.message}</Notice>
         ) : null}
-        <div className="mt-8 flex justify-end gap-2">
-          {/* Cancel says nothing was kept. After a partial or uncertain save the work is kept, and Go to
+        {/*
+         * The page's buttons, in a bar of their own under the last card: what Create will make, said
+         * back in a line, and the two ways out. A bar rather than two buttons loose under the form.
+         * Nothing sticks. Cancel and Create are the pair every New form ends with (Add server, Add
+         * credential): an outlined Cancel and the primary, both 40px.
+         */}
+        <div className="liquid-card mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-card p-2 pl-4">
+          <form.Subscribe selector={(state) => state.values}>
+            {(values) => (
+              <p className="min-w-0 flex-1 basis-48 truncate py-1.5 text-muted-foreground text-sm">
+                {values.does === "tell"
+                  ? `${INTERVAL_LABEL[values.interval] ?? "It looks"} · Tells you`
+                  : values.starts === "schedule"
+                    ? `${scheduleSentence(values)} · Acts`
+                    : `${STARTS_LABEL[values.starts]} · Acts`}
+              </p>
+            )}
+          </form.Subscribe>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Cancel says nothing was kept. After a partial or uncertain save the work is kept, and Go to
                   Routines goes to the same list. */}
-          {saved ? (
-            <Button
-              // A link drawn as a button, so the ref is any element.
-              ref={(element: HTMLElement | null) => {
-                goToRoutines.current = element;
-              }}
-              render={(props) => (
-                <Link
-                  {...props}
-                  // The Bot the work was saved for, not the one the picker shows.
-                  {...after(savedFor)}
-                />
-              )}
-              variant="outline"
-            >
-              Go to Routines
-            </Button>
-          ) : (
-            <>
-              {createFromPlan.isPending ? (
-                // Not a link while the writes are on their way: leaving now would hide what they answer.
-                <Button disabled variant="outline">
-                  Cancel
-                </Button>
-              ) : (
-                <Button
-                  render={(props) => <Link {...props} {...back} />}
-                  variant="outline"
-                >
-                  Cancel
-                </Button>
-              )}
-              {/* Enabled while a message shows: pressing it takes the person to the first one. A
-                  disabled button says nothing about why, and a keyboard can't reach it. */}
-              <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
+            {saved ? (
+              <Button
+                // A link drawn as a button, so the ref is any element.
+                ref={(element: HTMLElement | null) => {
+                  goToRoutines.current = element;
+                }}
+                render={(props) => (
+                  <Link
+                    {...props}
+                    // The Bot the work was saved for, not the one the picker shows.
+                    {...after(savedFor)}
+                  />
+                )}
+                className="h-10 px-4"
+                variant="secondary"
+              >
+                Go to Routines
+              </Button>
+            ) : (
+              <>
+                {createFromPlan.isPending ? (
+                  // Not a link while the writes are on their way: leaving now would hide what they answer.
+                  <Button className="h-10 px-4" disabled variant="outline">
+                    Cancel
+                  </Button>
+                ) : (
                   <Button
-                    disabled={isSubmitting || createFromPlan.isPending}
-                    type="submit"
+                    className="h-10 px-4"
+                    render={(props) => <Link {...props} {...back} />}
+                    variant="outline"
                   >
-                    {isSubmitting || createFromPlan.isPending
-                      ? "Creating…"
-                      : "Create routine"}
+                    Cancel
                   </Button>
                 )}
-              </form.Subscribe>
-            </>
-          )}
+                {/* Enabled while a message shows: pressing it takes the person to the first one. A
+                  disabled button says nothing about why, and a keyboard can't reach it. */}
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                  {(isSubmitting) => (
+                    <PrimaryButton
+                      disabled={isSubmitting || createFromPlan.isPending}
+                      size="md"
+                      type="submit"
+                    >
+                      {isSubmitting || createFromPlan.isPending
+                        ? "Creating…"
+                        : "Create routine"}
+                    </PrimaryButton>
+                  )}
+                </form.Subscribe>
+              </>
+            )}
+          </div>
         </div>
       </form>
     </PageShell>

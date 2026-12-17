@@ -48,6 +48,7 @@ import {
   ArgumentsArrivingContext,
   TurnInFlightContext,
 } from "@/components/gallery/streaming";
+import { ShimmerBar } from "@/components/liquid";
 import { reportsUnderTheirCards } from "@/components/tasks/report-under-card";
 import { SteerLanded } from "@/components/tasks/task-steer";
 import {
@@ -81,7 +82,6 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
-import { Skeleton } from "@/components/ui/skeleton";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   attachmentAddress,
@@ -90,11 +90,11 @@ import {
 } from "@/lib/channels/attachments";
 import { readResponsibilityTurn } from "@/lib/channels/responsibility-turn";
 import { readFiring } from "@/lib/channels/routine-firing";
+import { fileSize, kindLabel } from "@/lib/computers/sent-file";
 import type { CardPlace } from "@/lib/copilot/carry-on";
 import { foreignCodingCall } from "@/lib/copilot/coding-calls";
 import { ToolPlaceContext } from "@/lib/copilot/tool-place";
 import { useComponentTest } from "@/lib/copilot/tool-steps";
-import { fileSize, kindLabel } from "@/lib/computers/sent-file";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import {
   type FolderNames,
@@ -144,7 +144,7 @@ import {
 } from "./attachment-view";
 import { ChannelAvatar } from "./avatar";
 import { isBrowserStep } from "./browser-activity";
-import { FileTypeIcon } from "./file-icon";
+import { BOT_PROSE, INLINE_TAG, MINE_BUBBLE } from "./bubble-styles";
 import {
   attachmentModality,
   type SentAttachment,
@@ -152,6 +152,7 @@ import {
 } from "./chat-messages";
 import { splitChatOrigin } from "./chat-origin";
 import type { QueuedMessage } from "./composer";
+import { FileTypeIcon } from "./file-icon";
 import { FollowScroll, RESUME_PX, useFollowIntent } from "./follow-intent";
 import { LateRenderersContext, LateRenderersWatch } from "./late-renderers";
 import { usePacedReveal } from "./paced-reveal";
@@ -167,6 +168,7 @@ import {
 } from "./tool-activity";
 import { ToolRenderBoundary, toolCallFinal } from "./tool-boundary";
 import { ToolLine } from "./tool-line";
+import { TRANSCRIPT_FADE } from "./transcript-fade";
 import { shouldDrawEarlier, useTranscriptPages } from "./transcript-pages";
 import { TranscriptRail } from "./transcript-rail";
 import {
@@ -293,14 +295,11 @@ export function RestoringTranscript() {
     // One announcement, with every bar hidden from it: nine empty shapes read aloud is worse.
     <div aria-label="Loading this conversation" role="status">
       <div aria-hidden="true" className="flex justify-end pb-7">
-        <Skeleton className="h-10 w-64 rounded-xl bg-muted/40 motion-reduce:animate-none" />
+        <ShimmerBar h={42} radius={14} w={256} />
       </div>
       <div aria-hidden="true" className="flex flex-col gap-3">
         {RESTORING_ANSWER_LINES.map((line) => (
-          <Skeleton
-            className={`h-4 bg-muted/40 motion-reduce:animate-none ${line.width}`}
-            key={line.id}
-          />
+          <ShimmerBar className={line.width} h={12} key={line.id} w="" />
         ))}
       </div>
     </div>
@@ -321,7 +320,7 @@ export function RestoringTranscript() {
 function Thinking() {
   return (
     <p
-      className="tool-line-running text-muted-foreground text-sm"
+      className="tool-line-running w-fit text-muted-foreground text-sm"
       // `status` rather than `alert`: this is progress, not something that interrupts what somebody
       // is doing. The text says it, so a screen reader is told the same thing the shimmer implies.
       role="status"
@@ -481,7 +480,7 @@ function Queued({
          */}
         {text ? (
           <Bubble align="end" className="opacity-60" variant="muted">
-            <BubbleContent>
+            <BubbleContent className={MINE_BUBBLE}>
               {/* Shown exactly as typed, for the same reason a sent message is. */}
               <span className="whitespace-pre-wrap">{text}</span>
             </BubbleContent>
@@ -506,7 +505,7 @@ function Queued({
                * and read as "Remove queued message:", which is the same nothing three times over.
                */
               aria-label={`Remove queued message: ${describeParked(text, files)}`}
-              className="ml-2 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="ml-2 rounded-xs underline underline-offset-2 transition-colors duration-fast ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
               onClick={onRemove}
               type="button"
             >
@@ -792,7 +791,7 @@ function ResponsibilityFiring({
         </p>
         <p className="whitespace-pre-wrap">{turn.instruction}</p>
         <details className="group mt-1">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-xs text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
             Details
             <IconChevronDown
               aria-hidden
@@ -929,7 +928,9 @@ const TranscriptMessage = memo(function TranscriptMessage({
             variant={isUser ? "muted" : "ghost"}
             className={isUser ? undefined : "w-full"}
           >
-            <BubbleContent className={isUser ? undefined : "w-full"}>
+            <BubbleContent
+              className={isUser ? MINE_BUBBLE : cn("w-full", BOT_PROSE)}
+            >
               {isUser ? (
                 // A person's own message is shown exactly as they typed it. Rendering it as markdown
                 // would silently reformat what they said, and an asterisk in a sentence is not
@@ -938,7 +939,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
                 // transcript shows a skill was used rather than a slash that was typed.
                 <span className="whitespace-pre-wrap">
                   {origin && (
-                    <span className="mr-1.5 inline-flex items-center rounded bg-foreground/10 px-1.5 py-0.5 align-middle text-foreground/70 text-xs">
+                    <span className={cn("mr-1.5", INLINE_TAG)}>
                       via {origin.via}
                     </span>
                   )}
@@ -950,7 +951,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
                        * `align-middle` rather than a block: this sits mid-sentence, and a badge that
                        * breaks the line it is in reads as a separate message.
                        */}
-                      <span className="mr-1 inline-flex items-center gap-1 rounded bg-foreground/10 px-1.5 py-0.5 align-middle text-foreground/80 text-xs">
+                      <span className={cn("mr-1", INLINE_TAG)}>
                         <IconBox className="size-3 shrink-0" />
                         {invoked.chip}
                       </span>
@@ -1210,11 +1211,13 @@ function SentAttachmentTile({ attachment }: { attachment: SentAttachment }) {
        * name — is what says the file is gone when the reader reaches it.
        */
       <div
-        className="flex h-32 w-44 flex-col justify-center gap-2 rounded-xl border border-destructive border-dashed p-3 text-destructive"
+        className="liquid-card flex h-32 w-44 flex-col justify-center gap-2 rounded-card p-3 text-muted-foreground"
         role="note"
       >
-        <IconAlertTriangle className="size-6" />
-        <p className="text-sm">{unavailableSentence(filename)}</p>
+        <IconAlertTriangle className="size-5 text-destructive" stroke={1.75} />
+        <p className="text-foreground text-sm">
+          {unavailableSentence(filename)}
+        </p>
       </div>
     );
   }
@@ -1231,7 +1234,7 @@ function SentAttachmentTile({ attachment }: { attachment: SentAttachment }) {
       ? kindLabel(attachment.mimeType, name)
       : undefined;
     return (
-      <div className="flex h-32 w-44 flex-col justify-between rounded-xl border border-border bg-muted/40 p-3">
+      <div className="liquid-card flex h-32 w-44 flex-col justify-between rounded-card p-3">
         <div className="flex items-start justify-between gap-2">
           <FileTypeIcon
             className="size-6 text-muted-foreground"
@@ -1300,7 +1303,7 @@ function SentAttachmentTile({ attachment }: { attachment: SentAttachment }) {
     <AttachmentLightbox filename={filename} url={address}>
       <img
         alt={filename ? `Attachment: ${filename}` : "Attachment"}
-        className="size-32 rounded-xl object-cover"
+        className="size-32 rounded-card object-cover"
         onError={() => setFailedToLoad(true)}
         src={address}
       />
@@ -1343,7 +1346,7 @@ function PictureFileTile({
   const name = filename ?? "Untitled file";
   const kind = facts?.mimeType ? kindLabel(facts.mimeType, name) : "Image";
   return (
-    <div className="flex h-32 w-44 flex-col justify-between rounded-xl border border-border bg-muted/40 p-3">
+    <div className="liquid-card flex h-32 w-44 flex-col justify-between rounded-card p-3">
       <div className="flex items-start justify-between gap-2">
         <IconPhoto aria-hidden className="size-6 text-muted-foreground" />
         <div className="flex gap-1">
@@ -2501,6 +2504,7 @@ export function ChatTranscript({
             <MessageScroller className="@container">
               <MessageScrollerViewport
                 {...follow.viewportHandlers}
+                className={TRANSCRIPT_FADE}
                 data-following={follow.following}
                 onScroll={(event) => {
                   follow.viewportHandlers.onScroll?.(event);

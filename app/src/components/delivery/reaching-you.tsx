@@ -9,10 +9,14 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
 import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+  BotEmpty,
+  BotRows,
+  InlineError,
+  LIQUID_INSET,
+  RowsShimmer,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { Pill, useConfirm } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +46,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useBotNames } from "@/lib/agents/bot-names";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { conversationLabel } from "@/lib/channels/label";
 import { channelListQueryOptions } from "@/lib/channels/queries";
 import {
@@ -55,6 +60,7 @@ import {
   type Transports,
   transportsQueryOptions,
 } from "@/lib/delivery";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 /**
@@ -141,10 +147,13 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
     return held && held.expiresAt > Date.now() ? held : undefined;
   };
   const remove = useMutation(removeDeliveryBindingMutationOptions(queryClient));
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  // Who can turn a transport on decides what a row that can't act says: "Admin needed" to
+  // everybody else, "Not set up" to the admin, who needs no telling to ask one.
+  const admin = useQuery(currentUserQueryOptions()).data?.role === "admin";
   const destinations = connected.data?.filter(
     (destination) => fixedBot === undefined || destination.botId === fixedBot,
   );
-  const listError = connected.error ?? remove.error;
   /*
    * A transport the deployment cannot reach is a row that says why rather than one that opens a
    * dialog whose every button is disabled. A phone with a code already on its way stays reachable,
@@ -161,9 +170,26 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
       return "Your link code is ready to send. Open this to see it again.";
     }
     if (open(transport)) return TRANSPORT[transport].summary;
+    // The row's pill already says it isn't set up; this says what has to happen.
     return transport === "sms"
-      ? "Text messages aren't set up yet. An admin has to turn them on first."
-      : "Not set up yet. An admin has to turn on Slack and Teams first.";
+      ? "An admin has to turn on text messages first."
+      : "An admin has to turn on Slack and Teams first.";
+  };
+  const destinationName = (binding: Destination) =>
+    binding.transport === "slack"
+      ? "Slack"
+      : binding.transport === "teams"
+        ? "Microsoft Teams"
+        : binding.address;
+  const askToDisconnect = async (binding: Destination) => {
+    remove.reset();
+    const agreed = await confirm({
+      title: `Disconnect ${destinationName(binding)}?`,
+      description: `${botName(binding.botId)} stops continuing the conversation there. You can connect it again.`,
+      confirmLabel: "Disconnect",
+    });
+    // A refusal is said above the rows (`remove.error`).
+    if (agreed) remove.mutate(binding.id);
   };
 
   return (
@@ -182,16 +208,24 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
         </p>
       ) : null}
       <PageSection title="Connected destinations">
-        {listError ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {listError.message}
-          </p>
+        {remove.error ? (
+          <InlineError>{remove.error.message}</InlineError>
         ) : null}
-        {connected.isPending || !destinations ? null : destinations.length ===
-          0 ? (
-          <PageEmpty icon={IconSend} title="No destinations connected" />
+        {connected.isPending ? (
+          <RowsShimmer label="Loading connected destinations" rows={1} />
+        ) : connected.error || !destinations ? (
+          <InlineError
+            onRetry={() => void connected.refetch()}
+            retrying={connected.isFetching}
+          >
+            Couldn't load where this reaches you.
+          </InlineError>
+        ) : destinations.length === 0 ? (
+          <BotEmpty compact icon={IconSend}>
+            Nothing is connected yet.
+          </BotEmpty>
         ) : (
-          <PageRows>
+          <BotRows>
             {destinations.map((binding, index) => {
               const Icon = TRANSPORT[binding.transport].icon;
               return (
@@ -201,13 +235,9 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                     <ItemMedia variant="icon">
                       <Icon />
                     </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>
-                        {binding.transport === "slack"
-                          ? "Slack"
-                          : binding.transport === "teams"
-                            ? "Microsoft Teams"
-                            : binding.address}
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="tabular-nums">
+                        {destinationName(binding)}
                       </ItemTitle>
                       <ItemDescription>
                         {botName(binding.botId)}
@@ -218,8 +248,9 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                     </ItemContent>
                     <ItemActions>
                       <Button
+                        className="rounded-full"
                         disabled={remove.isPending}
-                        onClick={() => remove.mutate(binding.id)}
+                        onClick={() => void askToDisconnect(binding)}
                         size="sm"
                         variant="outline"
                       >
@@ -230,15 +261,16 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                 </Fragment>
               );
             })}
-          </PageRows>
+          </BotRows>
         )}
       </PageSection>
+      {/* What can be connected, once the deployment has said; with nothing read, the error and a retry. */}
       <PageSection
         description="In a Slack or Teams channel that others can read, the Bot replies to you in a direct message."
         title="Connect a conversation"
       >
         {transports.data ? (
-          <PageRows>
+          <BotRows>
             {(Object.keys(TRANSPORT) as Transport[]).map((transport, index) => {
               const Icon = TRANSPORT[transport].icon;
               const opens = open(transport);
@@ -256,11 +288,18 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                     }
                     size="sm"
                   >
+                    {/* A row that can't act says so with its pill and has no chevron. Its
+                            words stay at full strength: faded, they fell below AA in dark. */}
                     <ItemMedia variant="icon">
                       <Icon />
                     </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{TRANSPORT[transport].link}</ItemTitle>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="flex-wrap gap-y-1">
+                        {TRANSPORT[transport].link}
+                        {opens ? null : (
+                          <Pill>{admin ? "Not set up" : "Admin needed"}</Pill>
+                        )}
+                      </ItemTitle>
                       <ItemDescription>{summary(transport)}</ItemDescription>
                     </ItemContent>
                     {opens ? (
@@ -272,9 +311,19 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                 </Fragment>
               );
             })}
-          </PageRows>
-        ) : null}
+          </BotRows>
+        ) : transports.error ? (
+          <InlineError
+            onRetry={() => void transports.refetch()}
+            retrying={transports.isFetching}
+          >
+            Couldn't load what you can connect.
+          </InlineError>
+        ) : (
+          <RowsShimmer label="Loading what you can connect" rows={3} />
+        )}
       </PageSection>
+      {confirmDialog}
       {connecting && transports.data ? (
         <ConnectDialog
           available={transports.data}
@@ -420,7 +469,7 @@ function ConnectDialog({
           ) : null}
           {channels.hasNextPage ? (
             <Button
-              className="justify-self-start"
+              className="justify-self-start rounded-full"
               onClick={() => channels.fetchNextPage()}
               size="sm"
               variant="outline"
@@ -443,7 +492,7 @@ function ConnectDialog({
                   <FieldLabel htmlFor={`${formId}-phone`}>
                     Phone number
                   </FieldLabel>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <Input
                       id={`${formId}-phone`}
                       onChange={(event) => setPhone(event.target.value)}
@@ -454,6 +503,7 @@ function ConnectDialog({
                       value={phone}
                     />
                     <Button
+                      className="shrink-0 rounded-full max-sm:self-end"
                       disabled={!chosen || !available.sms || sms.isPending}
                       size="sm"
                       type="submit"
@@ -484,7 +534,7 @@ function ConnectDialog({
                     <FieldLabel htmlFor={`${formId}-code`}>
                       Verification code
                     </FieldLabel>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <Input
                         autoComplete="one-time-code"
                         id={`${formId}-code`}
@@ -493,6 +543,7 @@ function ConnectDialog({
                         value={code}
                       />
                       <Button
+                        className="shrink-0 rounded-full max-sm:self-end"
                         disabled={confirm.isPending}
                         size="sm"
                         type="submit"
@@ -505,20 +556,24 @@ function ConnectDialog({
               ) : null}
             </>
           ) : linked ? (
-            <Item size="sm" variant="muted">
-              <ItemContent>
-                <ItemDescription className="line-clamp-none">
-                  Send this message to the OpenBot app in a direct message in{" "}
-                  {linked.platform === "teams" ? "Microsoft Teams" : "Slack"}{" "}
-                  within {Math.ceil((linked.expiresAt - Date.now()) / 60_000)}{" "}
-                  minutes. It links that account to this conversation and Bot.
-                </ItemDescription>
-                <ItemTitle className="break-all font-mono">
+            <div
+              className={cn(
+                LIQUID_INSET,
+                "flex flex-col gap-3 rounded-[12px] p-4",
+              )}
+            >
+              <p className="text-pretty text-muted-foreground text-sm tabular-nums">
+                Send this message to the OpenBot app in a direct message in{" "}
+                {linked.platform === "teams" ? "Microsoft Teams" : "Slack"}{" "}
+                within {Math.ceil((linked.expiresAt - Date.now()) / 60_000)}{" "}
+                minutes. It links that account to this conversation and Bot.
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 break-all rounded-[8px] bg-foreground/[0.06] px-3 py-2 font-medium font-mono text-sm">
                   {linked.command}
-                </ItemTitle>
-              </ItemContent>
-              <ItemActions>
+                </code>
                 <Button
+                  className="shrink-0 rounded-full"
                   onClick={async () => {
                     await navigator.clipboard.writeText(linked.command);
                     setCopied(true);
@@ -528,8 +583,8 @@ function ConnectDialog({
                 >
                   {copied ? "Copied" : "Copy"}
                 </Button>
-              </ItemActions>
-            </Item>
+              </div>
+            </div>
           ) : null}
           {error ? (
             <p className="text-destructive text-sm" role="alert">
@@ -538,12 +593,18 @@ function ConnectDialog({
           ) : null}
         </DialogBody>
         <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" variant="outline">
+          <Button
+            className="rounded-full"
+            onClick={onClose}
+            size="sm"
+            variant="outline"
+          >
             Close
           </Button>
           {/* A phone's two steps each submit their own field, beside it. */}
           {transport === "sms" ? null : (
             <Button
+              className="rounded-full"
               disabled={!chosen || !available[transport] || link.isPending}
               onClick={() => startLink(transport)}
               size="sm"

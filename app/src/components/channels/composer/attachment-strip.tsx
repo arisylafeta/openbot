@@ -2,7 +2,6 @@ import { IconPhoto, IconX } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
 import { kindLabel } from "@/lib/computers/sent-file";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { FileTypeIcon } from "../file-icon";
@@ -163,7 +162,7 @@ export function AttachmentStrip({
 
 /** A file's tile: the height of a thumbnail, so a row of both reads as one row. */
 const FILE_TILE =
-  "flex h-20 w-40 flex-col justify-between rounded-xl border border-border bg-muted/40 p-2";
+  "liquid-inset flex h-20 w-40 flex-col justify-between rounded-row p-2";
 
 /**
  * One picture on the composer: its thumbnail, or, when the browser cannot draw it, the file's tile.
@@ -218,15 +217,15 @@ function StagedPicture({
          * A name, not an announcement. `role="status"` would make each of these a live
          * region, and a paste of eight images would interrupt eight times to say so.
          */
-        <Skeleton
+        <span
           aria-label={`${image.alt ?? "Attachment"}, uploading`}
-          className="size-20 rounded-xl"
+          className="glass-shimmer-bar block size-20 rounded-row"
           role="img"
         />
       ) : (
         <img
           alt={image.alt ?? "Attachment"}
-          className="size-20 rounded-xl border border-border object-cover"
+          className="size-20 rounded-row border border-hairline object-cover"
           onError={() => setFailedUrl(image.url)}
           src={image.url}
         />
@@ -288,7 +287,7 @@ function RemoveButton({
   return (
     <button
       aria-label={`Remove ${name}`}
-      className="absolute top-1 right-1 grid size-5 place-items-center rounded-full border border-border bg-background/90 text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+      className="absolute top-1 right-1 grid size-5 place-items-center rounded-full border border-hairline bg-background text-muted-foreground shadow-glass-1 transition-colors duration-fast ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
       onClick={onRemove}
       type="button"
     >

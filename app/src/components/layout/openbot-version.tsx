@@ -16,7 +16,7 @@ export function OpenBotVersion({ className }: { className?: string }) {
   if (!version) return null;
   return (
     <span
-      className={cn("block whitespace-nowrap tabular-nums", className)}
+      className={cn("block whitespace-nowrap text-xs tabular-nums", className)}
       data-slot="openbot-version"
     >
       {/^\d/.test(version) ? `v${version}` : version}

@@ -255,7 +255,7 @@ function AdminAction({
     return (
       <div className="flex flex-wrap items-center justify-end gap-2">
         {approve.error ? (
-          <p className="text-destructive text-xs" role="alert">
+          <p className="text-pretty text-destructive text-xs" role="alert">
             {approve.error.message}
           </p>
         ) : null}
@@ -390,7 +390,7 @@ function OwnerGiveAction({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {error ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p className="text-pretty text-destructive text-xs" role="alert">
           {error}
         </p>
       ) : null}
@@ -398,7 +398,7 @@ function OwnerGiveAction({
         <p className="text-xs" role="status">
           This browser blocked the tab.{" "}
           <a
-            className="underline underline-offset-2"
+            className="liquid-focus rounded-xs underline decoration-foreground/30 underline-offset-2 transition-colors duration-fast ease-out hover:decoration-foreground"
             href={tab.blockedUrl}
             rel="noreferrer"
             target="_blank"
@@ -516,7 +516,7 @@ function PersonalConnectAction({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {error ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p className="text-pretty text-destructive text-xs" role="alert">
           {error}
         </p>
       ) : null}
@@ -524,7 +524,7 @@ function PersonalConnectAction({
         <p className="text-xs" role="status">
           This browser blocked the tab.{" "}
           <a
-            className="underline underline-offset-2"
+            className="liquid-focus rounded-xs underline decoration-foreground/30 underline-offset-2 transition-colors duration-fast ease-out hover:decoration-foreground"
             href={tab.blockedUrl}
             rel="noreferrer"
             target="_blank"
@@ -630,7 +630,7 @@ function ConnectAction({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {tab.error ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p className="text-pretty text-destructive text-xs" role="alert">
           {tab.error}
         </p>
       ) : null}
@@ -638,7 +638,7 @@ function ConnectAction({
         <p className="text-xs" role="status">
           This browser blocked the tab.{" "}
           <a
-            className="underline underline-offset-2"
+            className="liquid-focus rounded-xs underline decoration-foreground/30 underline-offset-2 transition-colors duration-fast ease-out hover:decoration-foreground"
             href={tab.blockedUrl}
             rel="noreferrer"
             target="_blank"
@@ -722,7 +722,7 @@ function RequestAction({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {error ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p className="text-pretty text-destructive text-xs" role="alert">
           {error.message}
         </p>
       ) : null}

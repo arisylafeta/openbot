@@ -1,3 +1,4 @@
+import { IconDeviceDesktop, IconMoon, IconSun } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React from "react";
 import {
@@ -5,29 +6,39 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { SegmentedTabs } from "@/components/liquid";
 import { AiModelSection } from "@/components/settings/ai-connection";
 import { MessageListPreference } from "@/components/settings/message-list-preference";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
 import { StarOnGitHubSection } from "@/components/settings/star-on-github";
-import { ThemeRow } from "@/components/settings/theme-row";
 import { UsageDataSection } from "@/components/settings/usage-data";
+import { useTheme } from "@/components/theme-provider";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { formatHotkey, HOTKEYS } from "@/lib/hotkeys/hotkeys";
+import type { ThemePreference } from "@/lib/theme";
 import { SkinPicker } from "@/skins/skin-picker";
 
 export const Route = createFileRoute("/_authed/settings/")({
   component: RouteComponent,
 });
 
+const THEMES = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>;
+
 function RouteComponent() {
+  const { theme, setTheme, dark } = useTheme();
   /*
    * The measurements that used to be written out here now live in `PageShell`, which Skills, Admin
    * and this screen all render through. The reason they match is no longer that somebody remembered
@@ -58,18 +69,50 @@ function RouteComponent() {
       <UsageDataSection />
       <PageSection title="Appearance">
         <PageRows>
-          <ThemeRow />
+          {/*
+           * Three named choices, so a segmented control rather than a switch: a switch says on or
+           * off, and "off" is not what the light theme is. System follows the device and is where
+           * everybody starts.
+           */}
+          <Item size="sm">
+            <ItemMedia variant="icon">
+              {theme === "system" ? (
+                <IconDeviceDesktop />
+              ) : dark ? (
+                <IconMoon />
+              ) : (
+                <IconSun />
+              )}
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>Theme</ItemTitle>
+              <ItemDescription>
+                System matches your device's light or dark setting.
+              </ItemDescription>
+            </ItemContent>
+            {/* On a phone the control takes its own line, as Conversation list's does. */}
+            <ItemActions className="max-sm:basis-full max-sm:pl-11">
+              <SegmentedTabs
+                aria-label="Theme"
+                onValueChange={setTheme}
+                options={THEMES}
+                value={theme}
+              />
+            </ItemActions>
+          </Item>
           <Separator />
           <SkinPicker />
+          <Separator />
+          <MessageListPreference />
         </PageRows>
-        <MessageListPreference />
       </PageSection>
       {/*
        * Drawn from the same registry the listeners match against, so this list is what the keys
        * actually do rather than what somebody remembered they did. Read-only on purpose: these
        * are not rebindable, and a row with nothing to click says so by having nothing to click.
        */}
-      <PageSection title="Keyboard shortcuts">
+      {/* Not on a phone: nothing there to press them with. */}
+      <PageSection className="max-sm:hidden" title="Keyboard shortcuts">
         <PageRows>
           {HOTKEYS.map((hotkey, index) => (
             <React.Fragment key={hotkey.id}>
@@ -82,7 +125,7 @@ function RouteComponent() {
                   <span className="flex gap-1">
                     {formatHotkey(hotkey.combo).map((part) => (
                       <kbd
-                        className="rounded-md border bg-muted px-1.5 py-0.5 font-sans text-xs text-muted-foreground"
+                        className="inline-flex h-6 min-w-6 items-center justify-center rounded-[var(--radius-xs)] bg-inset px-1.5 font-medium font-sans text-muted-foreground text-xs"
                         key={part}
                       >
                         {part}

@@ -9,13 +9,17 @@ import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import { ConversationActions } from "@/components/channels/conversation-actions";
+import {
+  ConversationHeader,
+  HEADER_GLASS,
+} from "@/components/channels/conversation-header";
+import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { SidebarToggle } from "@/components/layout/sidebar-toggle";
+import { GlassIconButton } from "@/components/liquid";
 import { TaskDetails } from "@/components/tasks/task-details";
-import { Button } from "@/components/ui/button";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import {
@@ -23,11 +27,14 @@ import {
   channelQueryOptions,
   listedChannel,
 } from "@/lib/channels/queries";
+import { ClientError } from "@/lib/client";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
 import { useNoBotComputers } from "@/lib/deployment/queries";
 import { useConnectionLost } from "@/lib/desktop/connection-lost";
+import { EASE_OUT } from "@/lib/motion";
 import { useOrganizationChoices } from "@/lib/organizations/queries";
 import { taskListQueryOptions } from "@/lib/tasks/queries";
+import { cn } from "@/lib/utils";
 
 const chatSearchSchema = z.object({
   settings: z.boolean().optional(),
@@ -36,8 +43,6 @@ const chatSearchSchema = z.object({
   /** Opens a task's details (who ran it, what it read and made) in the shared detail pane. */
   details: z.boolean().optional(),
 });
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 const HEADING_ENTRANCE_SECONDS = 0.18;
 const HEADING_ENTRANCE_OFFSET = "translateY(4px)";
@@ -160,60 +165,21 @@ function RouteComponent() {
         )
       }
     >
-      <div className="flex flex-col">
-        <div
-          className="min-h-12 border-b border-border sticky top-0 flex flex-row flex-wrap items-center justify-between px-3 py-2 gap-2"
-          data-slot="conversation-header"
-        >
-          {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
-          <div className="flex min-w-0 items-center gap-1.5">
-            <SidebarToggle />
-            <motion.div
-              animate={{ opacity: 1 }}
-              className="shrink-0"
-              initial={{ opacity: 0 }}
-              key={`avatar:${named?.name ?? channelId}`}
-              transition={{
-                duration: HEADING_ENTRANCE_SECONDS,
-                ease: EASE_OUT,
-              }}
-            >
-              <ChannelAvatar participantIds={named?.agentIds ?? []} size={22} />
-            </motion.div>
-            <motion.span
-              animate={
-                prefersReducedMotion
-                  ? { opacity: 1 }
-                  : { opacity: 1, transform: "translateY(0px)" }
-              }
-              className="min-w-0 text-sm tracking-tight truncate"
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, transform: HEADING_ENTRANCE_OFFSET }
-              }
-              key={`name:${named?.name ?? channelId}`}
-              transition={{
-                duration: HEADING_ENTRANCE_SECONDS,
-                ease: EASE_OUT,
-              }}
-            >
-              {/* Nothing while it loads, unless the list names it; one that could not load is still a conversation. */}
-              {named?.name ?? (channel.error ? "Conversation" : null)}
-            </motion.span>
-          </div>
-          <div className="flex flex-row gap-1.5">
+      <ConversationHeader
+        actions={
+          <>
             {task ? (
-              <Button
+              <GlassIconButton
                 aria-label="Task details"
                 aria-pressed={isShowingDetails}
-                className={isShowingDetails ? "bg-foreground/5" : undefined}
+                className={cn(
+                  HEADER_GLASS,
+                  isShowingDetails && "text-foreground",
+                )}
+                material="tinted"
+                icon={<IconListDetails className="size-4.5" stroke={1.75} />}
                 onClick={() => show(isShowingDetails ? null : "details")}
-                variant="ghost"
-                size="icon"
-              >
-                <IconListDetails className="size-4.5" />
-              </Button>
+              />
             ) : null}
             <ComputerChatControls
               computerId={agentId}
@@ -221,20 +187,60 @@ function RouteComponent() {
               open={isWatching}
               onOpenChange={(open) => show(open ? "watch" : null)}
             />
-            <Button
+            <GlassIconButton
               aria-label="This conversation's Bot"
               aria-pressed={isSettingsOpen}
-              className={isSettingsOpen ? "bg-foreground/5" : undefined}
+              // Tinted, not clear: the panel behind the header is one flat colour, so there is
+              // nothing for clear glass to bend, and clear glass pictures the page on every frame.
+              className={cn(HEADER_GLASS, isSettingsOpen && "text-foreground")}
+              material="tinted"
               disabled={agentId === undefined}
+              icon={<IconSettings className="size-4.5" stroke={1.75} />}
               onClick={() => show(isSettingsOpen ? null : "settings")}
-              variant="ghost"
-              size="icon"
-            >
-              <IconSettings className="size-4.5" />
-            </Button>
-          </div>
-        </div>
-      </div>
+            />
+          </>
+        }
+      >
+        {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
+        <motion.div
+          animate={{ opacity: 1 }}
+          // The avatar's room is kept while the conversation loads, so the name does not move when
+          // it arrives; a conversation that could not be loaded has no avatar to wait for.
+          className={cn(
+            "shrink-0",
+            channel.isError && !named ? "hidden" : null,
+          )}
+          initial={{ opacity: 0 }}
+          key={`avatar:${named?.name ?? channelId}`}
+          transition={{
+            duration: HEADING_ENTRANCE_SECONDS,
+            ease: EASE_OUT,
+          }}
+        >
+          <ChannelAvatar participantIds={named?.agentIds ?? []} size={24} />
+        </motion.div>
+        <motion.span
+          animate={
+            prefersReducedMotion
+              ? { opacity: 1 }
+              : { opacity: 1, transform: "translateY(0px)" }
+          }
+          className="min-w-0 truncate font-medium text-sm tracking-[-0.01em]"
+          initial={
+            prefersReducedMotion
+              ? { opacity: 0 }
+              : { opacity: 0, transform: HEADING_ENTRANCE_OFFSET }
+          }
+          key={`name:${named?.name ?? channelId}`}
+          transition={{
+            duration: HEADING_ENTRANCE_SECONDS,
+            ease: EASE_OUT,
+          }}
+        >
+          {/* Nothing while it loads, unless the list names it; one that could not load is still a conversation. */}
+          {named?.name ?? (channel.error ? "Conversation" : null)}
+        </motion.span>
+      </ConversationHeader>
       {agentId && channel.data?.agentIds.length === 1 ? (
         <BotPausedBanner agentId={agentId} />
       ) : null}
@@ -247,6 +253,13 @@ function RouteComponent() {
             ? conversationLoadFailure(channel.error, organization)
             : null
         }
+        // A conversation that is not there does not come back by asking again.
+        onRetry={
+          channel.error instanceof ClientError && channel.error.status === 404
+            ? undefined
+            : () => void channel.refetch()
+        }
+        retrying={channel.isFetching}
       />
     </DetailPanel>
   );
@@ -261,6 +274,8 @@ function ChannelBody({
   isPending,
   waitingForOpenBot,
   failure,
+  onRetry,
+  retrying,
 }: {
   channel: AgentChannel | undefined;
   isPending: boolean;
@@ -268,6 +283,9 @@ function ChannelBody({
   waitingForOpenBot: boolean;
   /** What to say when there is no conversation to draw (`conversationLoadFailure`). */
   failure: string | null;
+  /** Asks again; not given where asking again cannot help. */
+  onRetry?: () => void;
+  retrying: boolean;
 }) {
   if (isPending) {
     // Nothing while the channel loads: a placeholder inside a local round-trip is a flicker. While
@@ -280,9 +298,11 @@ function ChannelBody({
   }
   if (failure || !channel) {
     return (
-      <p className="p-8 text-sm text-destructive" role="alert">
-        {failure ?? conversationLoadFailure(undefined)}
-      </p>
+      <div className="mx-auto w-full max-w-3xl px-4 pt-4">
+        <InlineNotice onRetry={onRetry} retrying={retrying}>
+          {failure ?? conversationLoadFailure(undefined)}
+        </InlineNotice>
+      </div>
     );
   }
 

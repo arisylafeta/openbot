@@ -1,5 +1,6 @@
 import { IconFingerprint, IconShieldLock } from "@tabler/icons-react";
 import { PageRows } from "@/components/layout/page-shell";
+import { CodeChip, StatusPill } from "@/components/manage/liquid-parts";
 import {
   Item,
   ItemActions,
@@ -29,7 +30,13 @@ export function SignInSection() {
   const severalOrganizations = useOrganizationChoices()?.canCreate === true;
   return (
     <ControlsSection
-      description="Addresses in INITIAL_ADMIN_EMAILS can always use social sign-in as an emergency way in. Each of those sign-ins shows in Activity."
+      description={
+        <>
+          Addresses in <CodeChip>INITIAL_ADMIN_EMAILS</CodeChip> can always use
+          social sign-in as an emergency way in. Each of those sign-ins shows in
+          Activity.
+        </>
+      }
       title="Sign-in"
     >
       {({ data, setSetting, saving }) => (
@@ -46,7 +53,7 @@ export function SignInSection() {
                   : "People can also sign in with Google, Microsoft or Okta."}
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
+            <ItemActions className="max-sm:self-start max-sm:pt-0.5">
               <Switch
                 aria-label="Require SSO"
                 checked={data.settings.ssoRequired}
@@ -63,18 +70,41 @@ export function SignInSection() {
               <IconFingerprint />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>SCIM provisioning</ItemTitle>
-              <ItemDescription className="line-clamp-none">
-                {data.scim.configured
-                  ? `Directory base URL ${data.scim.baseUrl ?? "(set BETTER_AUTH_URL)"} with the SCIM_BEARER_TOKEN bearer token. ${deprovisioning(severalOrganizations)}`
-                  : "Off. Set SCIM_BEARER_TOKEN to accept provisioning from Okta, Entra or another directory."}
+              {/*
+               * Read-only: it follows the environment, so it is a status and not a switch. On the
+               * title's line, where it does not take a column from the sentence under it.
+               */}
+              <ItemTitle className="w-full justify-between">
+                SCIM provisioning
+                <StatusPill
+                  dot={data.scim.configured}
+                  tone={data.scim.configured ? "success" : "neutral"}
+                >
+                  {data.scim.configured ? "On" : "Not set up"}
+                </StatusPill>
+              </ItemTitle>
+              <ItemDescription className="line-clamp-none leading-relaxed">
+                {data.scim.configured ? (
+                  <>
+                    Directory base URL{" "}
+                    {data.scim.baseUrl ? (
+                      <CodeChip>{data.scim.baseUrl}</CodeChip>
+                    ) : (
+                      <>
+                        (set <CodeChip>BETTER_AUTH_URL</CodeChip>)
+                      </>
+                    )}{" "}
+                    with the <CodeChip>SCIM_BEARER_TOKEN</CodeChip> bearer
+                    token. {deprovisioning(severalOrganizations)}
+                  </>
+                ) : (
+                  <>
+                    Set <CodeChip>SCIM_BEARER_TOKEN</CodeChip> to accept
+                    provisioning from Okta, Entra or another directory.
+                  </>
+                )}
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
-              <span className="text-muted-foreground text-sm">
-                {data.scim.configured ? "On" : "Off"}
-              </span>
-            </ItemActions>
           </Item>
         </PageRows>
       )}

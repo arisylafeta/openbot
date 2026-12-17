@@ -64,6 +64,17 @@ const BROKERED_PROBE_OUTCOMES = [
 ] as const;
 
 /**
+ * Disconnect asks first, in the glass alert (`useConfirm`): this answers it. The press on the row
+ * only opens the question; the account is ended by the alert's own Disconnect.
+ */
+async function confirmDisconnect() {
+  const alert = await within(document.body).findByRole("alertdialog");
+  await userEvent.click(
+    within(alert).getByRole("button", { name: "Disconnect" }),
+  );
+}
+
+/**
  * The brokered account row, on both screens that draw it.
  *
  * Neither screen had a test, which is how two defects survived a wave review and a final one.
@@ -848,6 +859,7 @@ test("a disconnect that lands stops reading Connected and offers Connect again",
   expect(view.queryByText("Connected")).toBeTruthy();
 
   await userEvent.click(disconnect);
+  await confirmDisconnect();
 
   await waitFor(() =>
     expect(view.queryByRole("button", { name: "Connect" })).toBeTruthy(),
@@ -913,6 +925,7 @@ test("the connector's admin page draws the same row, and its disconnect clears t
   expect(view.queryByText("Connected")).toBeTruthy();
 
   await userEvent.click(disconnect);
+  await confirmDisconnect();
 
   await waitFor(() =>
     expect(view.queryByRole("button", { name: "Connect" })).toBeTruthy(),
@@ -1922,6 +1935,7 @@ test("a key re-checked and then disconnected stops claiming it was checked", asy
   );
 
   await userEvent.click(view.getByRole("button", { name: "Disconnect" }));
+  await confirmDisconnect();
 
   await waitFor(() =>
     expect(
@@ -2926,6 +2940,7 @@ test("several accounts are listed by name, each with its own Disconnect, and ano
   await userEvent.click(
     view.getAllByRole("button", { name: "Disconnect" })[1] as HTMLElement,
   );
+  await confirmDisconnect();
   expect(pressed).toEqual(["another", "default:a2", "disconnect:a2"]);
 });
 

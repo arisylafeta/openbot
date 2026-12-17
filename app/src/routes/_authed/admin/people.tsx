@@ -1,14 +1,18 @@
 import {
+  IconDeviceDesktopOff,
+  IconDots,
   IconLock,
+  IconLockOpen,
   IconSearch,
-  IconShieldCheck,
   IconUser,
+  IconUserShield,
   IconUsers,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { TeamPage } from "@/components/edition/for-a-team";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -16,6 +20,11 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import {
+  CodeChip,
+  InlineNotice,
+  StatusPill,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +34,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -34,8 +50,15 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { terminateMemberComputersMutationOptions } from "@/lib/enterprise/mutations";
@@ -83,8 +106,20 @@ function describe(person: Person, organization: string | undefined): string {
   return `${providers || "no provider"} · ${when}`;
 }
 
+/** Without `items` the trigger draws the raw value, so the role read "member". */
+const ROLE_LABEL = { member: "Member", admin: "Admin" } as const;
+
+/** Up to two initials from a name, or the first letter of an address. */
+function initialsOf(person: Person): string {
+  const words = (person.name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return person.email.charAt(0).toUpperCase() || "?";
+  const first = words[0]?.charAt(0) ?? "";
+  const last = words.length > 1 ? (words.at(-1)?.charAt(0) ?? "") : "";
+  return `${first}${last}`.toUpperCase();
+}
+
 /**
- * Under an owner's row, where neither their Admin switch nor Remove can be used: why, and where
+ * Under an owner's row, where neither their role nor Remove can be changed: why, and where
  * ownership changes when it can. A person's own organization keeps them as its one owner. In a
  * shared one an owner gives somebody the Owner role from the Members list on Organization settings
  * (organization-settings-page.tsx). Where OpenBot offers no organizations, there is no such page.
@@ -167,45 +202,53 @@ function PeoplePage() {
       description="Manage access for people who have signed in. Only admins can access the Admin pages."
       title="People"
     >
-      <PageSection
-        description={
-          inFirstOrganization
-            ? "Addresses in INITIAL_ADMIN_EMAILS are always admins. You can't change them here."
-            : undefined
-        }
-        title="Who is here"
-      >
-        {failure ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {failure.message}
-          </p>
-        ) : null}
-        {terminate.data ? (
-          <p className="mt-4 text-muted-foreground text-sm" role="status">
-            Stopped {terminate.data.stopped.length}{" "}
-            {terminate.data.stopped.length === 1 ? "computer" : "computers"}
-            {terminate.data.failed.length > 0
-              ? `. ${terminate.data.failed.length} couldn't be stopped`
-              : ""}
-            . Their disks are kept.
-          </p>
-        ) : null}
+      {/* The page's only section, so it has no title of its own. */}
+      <PageSection>
         {/*
           Server-side search. Filtering what already arrived would only search the first page, which
           is the opposite of what somebody looking for a colleague needs.
         */}
-        <Input
-          aria-label="Search people"
-          className="mt-4"
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by name or address"
-          value={search}
-        />
+        <div className="relative">
+          <IconSearch
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label="Search people"
+            className="pl-9"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search by name or address"
+            type="search"
+            value={search}
+          />
+        </div>
+        {failure ? (
+          <InlineNotice className="mt-3">{failure.message}</InlineNotice>
+        ) : null}
+        {terminate.data ? (
+          <InlineNotice className="mt-3" tone="info">
+            <span role="status">
+              Stopped {terminate.data.stopped.length}{" "}
+              {terminate.data.stopped.length === 1 ? "computer" : "computers"}
+              {terminate.data.failed.length > 0
+                ? `. ${terminate.data.failed.length} couldn't be stopped`
+                : ""}
+              . Their disks are kept.
+            </span>
+          </InlineNotice>
+        ) : null}
 
-        {people.isPending ? null : people.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load people. Try again in a moment.
-          </p>
+        {people.isPending ? (
+          <LoadingRows label="Loading people" media="avatar" rows={5} />
+        ) : people.error ? (
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => void people.refetch()}
+            retrying={people.isRefetching}
+            title="Couldn't load people"
+          >
+            Check your connection, then try again.
+          </InlineNotice>
         ) : rows.length === 0 ? (
           <PageEmpty
             icon={query ? IconSearch : IconUsers}
@@ -221,87 +264,168 @@ function PeoplePage() {
               const isSelf = person.id === currentUser.data?.id;
               const busy = setRole.isPending || setAccess.isPending;
               /*
-               * An owner governs the organization as an admin does, so their Admin switch reads on.
-               * Their role is not this switch's to change (only an owner gives ownership away, in
-               * Organization settings), and the server keeps the owner, so neither switch nor
-               * Remove is offered for them.
+               * An owner governs the organization as an admin does, so their role reads Admin. Their
+               * role is not this select's to change (only an owner gives ownership away, in
+               * Organization settings), and the server keeps the owner, so neither a role change
+               * nor Remove is offered for them.
                */
               const owner = person.role === "owner";
+              const admin = isOrganizationAdmin(person.role);
+              const roleLocked =
+                busy || person.configuredAdmin || isSelf || owner;
+              const meta = `${person.name ? `${person.email} · ` : ""}${describe(person, organization)}`;
 
               return (
                 <StaggerItem index={index} key={person.id}>
                   <Item size="sm">
-                    <ItemMedia variant="icon">
+                    {/* Initials on a tile, so a column of people reads as a column of people. */}
+                    <ItemMedia className="font-medium text-xs" variant="icon">
                       {person.revoked ? (
                         <IconLock />
-                      ) : isOrganizationAdmin(person.role) ? (
-                        <IconShieldCheck />
                       ) : (
-                        <IconUser />
+                        <span aria-hidden="true">{initialsOf(person)}</span>
                       )}
                     </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{nameOf(person)}</ItemTitle>
-                      <ItemDescription>
-                        {person.name ? `${person.email} · ` : ""}
-                        {describe(person, organization)}
+                    <ItemContent className="min-w-0">
+                      {/*
+                       * On a phone the role pill sits on the title line, so the line under it keeps
+                       * the address, the provider and the last sign-in. An address is never cut: it
+                       * wraps where it has to, and the whole of it is in the tooltip.
+                       */}
+                      <ItemTitle className="w-full min-w-0">
+                        <span
+                          className={
+                            person.name
+                              ? "truncate"
+                              : "min-w-0 [overflow-wrap:anywhere]"
+                          }
+                          title={nameOf(person)}
+                        >
+                          {nameOf(person)}
+                        </span>
+                        {isSelf ? (
+                          <span className="shrink-0 font-normal text-muted-foreground text-xs">
+                            You
+                          </span>
+                        ) : null}
+                        <StatusPill
+                          className="ml-auto sm:hidden"
+                          tone={admin ? "accent" : "neutral"}
+                        >
+                          {admin ? ROLE_LABEL.admin : ROLE_LABEL.member}
+                        </StatusPill>
+                      </ItemTitle>
+                      <ItemDescription className="line-clamp-none" title={meta}>
+                        {person.name ? (
+                          <>
+                            <span className="[overflow-wrap:anywhere] max-sm:block">
+                              {person.email}
+                            </span>
+                            <span aria-hidden="true" className="max-sm:hidden">
+                              {" · "}
+                            </span>
+                          </>
+                        ) : null}
+                        <span className="max-sm:block">
+                          {describe(person, organization)}
+                        </span>
                       </ItemDescription>
-                      {/* Why the owner's switch and Remove can't be used here. */}
+                      {/* Why the owner's role and Remove can't be changed here. */}
                       {owner && !person.configuredAdmin ? (
-                        <ItemDescription>
+                        <ItemDescription className="line-clamp-none">
                           {ownerHint(person, isSelf, current)}
                         </ItemDescription>
                       ) : null}
                     </ItemContent>
-                    <ItemActions>
-                      {/*
-                       * Removing access is the louder decision, so it is a button rather than a
-                       * second switch: two switches on one row invites somebody to flip the wrong
-                       * one, and these two do very different things.
-                       */}
-                      <Button
-                        disabled={terminate.isPending}
-                        onClick={() => terminate.mutate(person.id)}
-                        size="sm"
-                        variant="outline"
-                      >
-                        Stop computers
-                      </Button>
-                      <Button
-                        aria-label={`${person.revoked ? "Restore" : "Remove"} ${nameOf(person)}`}
-                        disabled={
-                          busy || isSelf || person.configuredAdmin || owner
-                        }
-                        onClick={() => {
-                          // Removing is asked about first. Restoring ends nothing, so it applies at once.
-                          if (person.revoked) {
-                            setAccess.mutate({
-                              userId: person.id,
-                              revoked: false,
-                            });
-                            return;
-                          }
-                          setRemoving(person);
-                          setRemoveOpen(true);
-                        }}
-                        size="sm"
-                        variant={person.revoked ? "outline" : "destructive"}
-                      >
-                        {person.revoked ? "Restore" : "Remove"}
-                      </Button>
-                      <Switch
-                        aria-label={`Admin: ${person.email}`}
-                        checked={isOrganizationAdmin(person.role)}
-                        disabled={
-                          busy || person.configuredAdmin || isSelf || owner
-                        }
-                        onCheckedChange={(checked) =>
+                    <ItemActions className="max-sm:gap-1">
+                      <Select
+                        disabled={roleLocked}
+                        items={ROLE_LABEL}
+                        onValueChange={(role) =>
                           setRole.mutate({
                             userId: person.id,
-                            role: checked ? "admin" : "member",
+                            role: role as "admin" | "member",
                           })
                         }
-                      />
+                        value={admin ? "admin" : "member"}
+                      >
+                        <SelectTrigger
+                          aria-label={`Role: ${person.email}`}
+                          className="w-28 max-sm:hidden"
+                          size="sm"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            <SelectItem value="member">Member</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              aria-label={`More for ${person.email}`}
+                              size="icon-sm"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <IconDots />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" className="w-auto">
+                          {/* The role select's other choice, where the select has no room. */}
+                          <DropdownMenuItem
+                            className="whitespace-nowrap sm:hidden"
+                            disabled={roleLocked}
+                            onClick={() =>
+                              setRole.mutate({
+                                userId: person.id,
+                                role: admin ? "member" : "admin",
+                              })
+                            }
+                          >
+                            {admin ? <IconUser /> : <IconUserShield />}
+                            {admin ? "Make member" : "Make admin"}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="sm:hidden" />
+                          <DropdownMenuItem
+                            className="whitespace-nowrap"
+                            disabled={terminate.isPending}
+                            onClick={() => terminate.mutate(person.id)}
+                          >
+                            <IconDeviceDesktopOff />
+                            Stop computers
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="whitespace-nowrap"
+                            disabled={
+                              busy || isSelf || person.configuredAdmin || owner
+                            }
+                            onClick={() => {
+                              // Removing is asked about first. Restoring ends nothing, so it applies at once.
+                              if (person.revoked) {
+                                setAccess.mutate({
+                                  userId: person.id,
+                                  revoked: false,
+                                });
+                                return;
+                              }
+                              setRemoving(person);
+                              setRemoveOpen(true);
+                            }}
+                            variant={person.revoked ? "default" : "destructive"}
+                          >
+                            {person.revoked ? <IconLockOpen /> : <IconLock />}
+                            {person.revoked
+                              ? "Restore access"
+                              : "Remove access"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </ItemActions>
                   </Item>
                   {index !== rows.length - 1 && <Separator />}
@@ -316,15 +440,23 @@ function PeoplePage() {
           no button, and this list ends for most deployments on the first page.
         */}
         {people.hasNextPage ? (
-          <Button
-            className="mt-4"
-            disabled={people.isFetchingNextPage}
-            onClick={() => people.fetchNextPage()}
-            size="sm"
-            variant="outline"
-          >
-            {people.isFetchingNextPage ? "Loading…" : "Show more"}
-          </Button>
+          <div className="mt-4 flex justify-center">
+            <Button
+              aria-busy={people.isFetchingNextPage}
+              disabled={people.isFetchingNextPage}
+              onClick={() => people.fetchNextPage()}
+              size="sm"
+              variant="secondary"
+            >
+              Show more
+            </Button>
+          </div>
+        ) : null}
+        {rows.length > 0 && inFirstOrganization ? (
+          <p className="mt-4 text-muted-foreground text-xs leading-relaxed">
+            Addresses in <CodeChip>INITIAL_ADMIN_EMAILS</CodeChip> are always
+            admins. You can't change them here.
+          </p>
         ) : null}
         {removing ? (
           <RemovePersonDialog
@@ -396,21 +528,24 @@ function RemovePersonDialog({
           )}
         </DialogHeader>
         {remove.error ? (
-          <p className="text-destructive text-sm" role="alert">
-            {remove.error.message}
-          </p>
+          <InlineNotice>{remove.error.message}</InlineNotice>
         ) : null}
         <DialogFooter>
-          <Button onClick={() => onOpenChange(false)} size="sm" variant="ghost">
+          <Button
+            disabled={remove.isPending}
+            onClick={() => onOpenChange(false)}
+            variant="outline"
+          >
             Cancel
           </Button>
+          {/* Drawn as every destructive answer in the app is (`liquid/confirm.tsx`). */}
           <Button
+            className="liquid-button-danger text-white"
+            data-tone="destructive"
             disabled={remove.isPending}
             onClick={() => {
               void confirm();
             }}
-            size="sm"
-            variant="destructive"
           >
             {remove.isPending ? "Removing…" : "Remove"}
           </Button>

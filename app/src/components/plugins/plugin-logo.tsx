@@ -1,6 +1,25 @@
-import { IconPlug } from "@tabler/icons-react";
+import {
+  IconBrandGoogleDrive,
+  IconBrandNotion,
+  IconPlug,
+} from "@tabler/icons-react";
+import type * as React from "react";
 import { useState } from "react";
+import { keyedLookup } from "@/lib/lookup";
 import { cn } from "@/lib/utils";
+
+/**
+ * The marks of the apps OpenBot lists itself, by catalogue key. A Map, read through `keyedLookup`,
+ * because the key can come out of a URL: a lookup answers with what was put in it and nothing a
+ * plain object would have inherited (see `app/src/lib/lookup.ts`).
+ */
+const CATALOGUE_MARKS: ReadonlyMap<
+  string,
+  React.ComponentType<{ className?: string }>
+> = new Map([
+  ["google-drive", IconBrandGoogleDrive],
+  ["notion", IconBrandNotion],
+]);
 
 /**
  * ON A WHITE TILE IN DARK MODE, BECAUSE SOME MARKS DISAPPEAR WITHOUT ONE. GitHub's mark is black,
@@ -8,7 +27,28 @@ import { cn } from "@/lib/utils";
  * gives every mark a white tile instead: the same rule the framework marks follow
  * (`agents/harness-mark.tsx`). Every mark reads on white.
  */
-export const LOGO_TILE = "rounded-sm dark:bg-white dark:p-0.5";
+export const LOGO_TILE = "rounded-xs dark:bg-white dark:p-0.5";
+
+/** A listed app's own glyph, or undefined for a key that has none. */
+export const catalogueMark = (key: string) => keyedLookup(CATALOGUE_MARKS, key);
+
+/**
+ * An app's mark from whatever is known about it: the vendor's logo, else the glyph OpenBot keeps
+ * for its catalogue key, else the initial of its name.
+ */
+export function AppMark({
+  appKey,
+  logo,
+  name,
+}: {
+  appKey: string;
+  logo?: string | null;
+  name: string;
+}) {
+  const Glyph = logo ? undefined : catalogueMark(appKey);
+  if (Glyph) return <Glyph className="size-4" />;
+  return <PluginLogo logo={logo} name={name} />;
+}
 
 /**
  * An app's logo, or its initial where it has none.
@@ -47,6 +87,39 @@ export function AppInitial({ name }: { name: string }) {
   return (
     <span aria-hidden className="font-medium text-sm leading-none">
       {initial || "?"}
+    </span>
+  );
+}
+
+/**
+ * The tile an app's mark sits on wherever apps are told apart by it: 36px, 8px corners, the inset
+ * fill. The fill is behind a vendor's logo too, so a transparent or pale mark keeps an edge in both
+ * themes, and a logo, an initial and a glyph all take the same box.
+ *
+ * `lg` is the one at the head of an app's own page: 44px with 12px corners, and a larger mark.
+ */
+export function LogoTile({
+  children,
+  className,
+  size = "md",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  size?: "md" | "lg";
+}) {
+  return (
+    <span
+      className={cn(
+        "liquid-inset flex shrink-0 items-center justify-center overflow-hidden text-muted-foreground",
+        size === "lg"
+          ? "size-11 rounded-[var(--radius-lg)] [&>img]:size-7 [&>span]:text-base [&>svg]:size-5"
+          : "size-9 rounded-sm",
+        className,
+      )}
+      data-size={size}
+      data-slot="logo-tile"
+    >
+      {children}
     </span>
   );
 }

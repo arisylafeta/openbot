@@ -1,6 +1,14 @@
-import { IconBolt, IconPlugOff, IconTool } from "@tabler/icons-react";
+import {
+  IconBolt,
+  IconEye,
+  IconPencil,
+  IconPlugOff,
+  IconTool,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -8,10 +16,16 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import {
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
+import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -19,10 +33,11 @@ import { Switch } from "@/components/ui/switch";
 import { grantRoster } from "@/lib/agents/grant-roster";
 import { useBotListScope } from "@/lib/agents/list-scope";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { appSetupQueryOptions, appsQueryOptions } from "@/lib/apps/queries";
 import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { useManagePaths } from "@/lib/manage-paths";
 import { setPluginGrantMutationOptions } from "@/lib/plugins/mutations";
-import { appSetupQueryOptions, appsQueryOptions } from "@/lib/apps/queries";
+import { cn } from "@/lib/utils";
 
 /**
  * One tool, and which Bots hold it.
@@ -83,9 +98,19 @@ export function PluginToolPage({
     linkProps: paths.plugin(key),
   };
 
-  /* Nothing rather than a placeholder, so no sentence asserts anything while the fetch is open. */
+  /* The page's shape and no sentence, so nothing is asserted while the fetch is open. */
   if (plugins.isPending) {
-    return <PageShell title="Tool">{null}</PageShell>;
+    return (
+      <PageShell backButton={back} title={toolName}>
+        <LoadingRows label="Loading this tool" rows={1} />
+        <LoadingRows
+          className="mt-12"
+          label="Loading its Bots"
+          media="avatar"
+          rows={3}
+        />
+      </PageShell>
+    );
   }
 
   /*
@@ -97,9 +122,12 @@ export function PluginToolPage({
   if (!plugins.data) {
     return (
       <PageShell backButton={back} title={toolName}>
-        <p className="mt-12 text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
           Couldn't load plugins. Try again in a moment.
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -140,6 +168,7 @@ export function PluginToolPage({
     id: agent.id,
     name: agent.name,
     hidden: agent.hidden,
+    avatarSeed: agent.avatarSeed,
   }));
 
   return (
@@ -149,9 +178,7 @@ export function PluginToolPage({
       title={toolName}
     >
       {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
+        <InlineNotice className="break-words">{error}</InlineNotice>
       ) : null}
 
       <PageSection
@@ -169,26 +196,41 @@ export function PluginToolPage({
            * comes from the vendor's own classification, not from the tool's name.
            */}
           <Item size="sm">
-            <ItemContent>
-              <ItemTitle>Effect</ItemTitle>
-              <ItemDescription>
+            <ItemMedia variant="icon">
+              {tool.effect === "write" ? <IconPencil /> : <IconEye />}
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              {/* The answer rides the label's line, so the sentence under it keeps the row's width on a phone. */}
+              <div className="flex flex-row flex-wrap items-center gap-2">
+                <ItemTitle>Effect</ItemTitle>
+                <StatusPill
+                  tone={tool.effect === "write" ? "warning" : "neutral"}
+                >
+                  {tool.effect === "write" ? "changes things" : "reads"}
+                </StatusPill>
+              </div>
+              <ItemDescription className="line-clamp-none">
                 Set by the connector, not the tool's name. Anything unknown
                 counts as a write.
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
-              <span
-                className={
-                  tool.effect === "write"
-                    ? "text-amber-600 text-xs dark:text-amber-500"
-                    : "text-muted-foreground text-xs"
-                }
-              >
-                {tool.effect === "write" ? "changes things" : "reads"}
-              </span>
-            </ItemActions>
           </Item>
         </PageRows>
+        {/*
+         * The name a boundary or a grant is written against, as the connector declares it.
+         * Monospaced and selectable, because it is copied into rules.
+         */}
+        <dl
+          className={cn(
+            surface.inset,
+            "mt-3 flex flex-col gap-1.5 p-4 font-mono text-[0.8125rem] leading-relaxed",
+          )}
+        >
+          <div className="flex flex-row flex-wrap gap-x-3">
+            <dt className="text-muted-foreground">name</dt>
+            <dd className="min-w-0 select-all break-all">{tool.ref}</dd>
+          </div>
+        </dl>
       </PageSection>
 
       <PageSection
@@ -206,9 +248,16 @@ export function PluginToolPage({
               return (
                 <div key={bot.id}>
                   <Item size="sm">
+                    <ItemMedia>
+                      <AbstractAvatar
+                        name={bot.name}
+                        seed={bot.avatarSeed}
+                        size={28}
+                      />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{bot.name}</ItemTitle>
-                      <ItemDescription>
+                      <ItemDescription className="line-clamp-none">
                         {bot.hidden ? "Hidden from your roster. " : ""}
                         {held
                           ? canCallBack(bot)
@@ -225,9 +274,7 @@ export function PluginToolPage({
                        */}
                       {alwaysOn ? (
                         // Refused one Bot at a time by the server: Routines is every Bot's.
-                        <span className="text-muted-foreground text-xs">
-                          Always on
-                        </span>
+                        <StatusPill>Always on</StatusPill>
                       ) : (
                         <Switch
                           aria-label={`Let ${bot.name} call ${toolName}`}

@@ -165,14 +165,14 @@ function ApprovalDetails({
     <dl
       aria-label="What it would send"
       className={cn(
-        "max-h-52 space-y-1 overflow-auto rounded bg-muted p-3 text-xs",
+        "liquid-inset max-h-52 space-y-1 overflow-auto rounded-[8px] p-3 text-xs",
         className,
       )}
     >
       {details.map((detail) => (
         <div key={detail.label}>
           <dt className="font-medium">{detail.label}</dt>
-          <dd className="whitespace-pre-wrap break-words text-muted-foreground">
+          <dd className="whitespace-pre-wrap break-words font-mono text-muted-foreground">
             {detail.value}
           </dd>
         </div>
@@ -203,11 +203,11 @@ function RequestRow({
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none">
-          {botName} wants to{" "}
-          {share ? approvalPhrase(request.action) : words.action}
+          {/* biome-ignore lint/complexity/noUselessFragments: one run of text, held in a fragment. `ItemTitle` puts each bare string in a truncating span of its own, in a gapped row, and this title is read whole. */}
+          <>{`${botName} wants to ${share ? approvalPhrase(request.action) : words.action}`}</>
         </ItemTitle>
         {share ? null : (
-          <ItemDescription className="line-clamp-none break-all">
+          <ItemDescription className="line-clamp-none [overflow-wrap:anywhere]">
             {words.place}
           </ItemDescription>
         )}
@@ -236,7 +236,7 @@ function RequestRow({
             disabled={decision.isPending}
             onClick={() => decision.mutate({ id: request.id, choice: "deny" })}
             size="sm"
-            variant="outline"
+            variant="ghost"
           >
             Don't do it
           </Button>
@@ -266,7 +266,7 @@ function RequestRow({
                   })
                 }
                 size="sm"
-                variant="outline"
+                variant="secondary"
               >
                 Allow for this conversation
               </Button>
@@ -279,7 +279,7 @@ function RequestRow({
                   })
                 }
                 size="sm"
-                variant="outline"
+                variant="secondary"
               >
                 Always allow here
               </Button>
@@ -289,7 +289,7 @@ function RequestRow({
             disabled={decision.isPending}
             onClick={() => decision.mutate({ id: request.id, choice: "deny" })}
             size="sm"
-            variant="outline"
+            variant="ghost"
           >
             Deny
           </Button>
@@ -491,7 +491,7 @@ function AnswerDialog({
                 {/* Keys drawn as the Settings shortcuts are, so the glyphs sit centred on the row. */}
                 {[MAC ? "⌘" : "Ctrl", "↵"].map((key) => (
                   <kbd
-                    className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border bg-muted px-1 font-sans text-[11px] text-muted-foreground leading-none"
+                    className="liquid-inset inline-flex h-5 min-w-5 items-center justify-center rounded-xs px-1 font-sans text-muted-foreground text-xs leading-none"
                     key={key}
                   >
                     {key}
@@ -547,7 +547,7 @@ function RequestAnswers({
             disabled={decision.isPending}
             onClick={() => decide("deny")}
             size="sm"
-            variant="outline"
+            variant="ghost"
           >
             Don't do it
           </Button>
@@ -565,7 +565,7 @@ function RequestAnswers({
             disabled={decision.isPending}
             onClick={() => decide("deny")}
             size="sm"
-            variant="outline"
+            variant="ghost"
           >
             Deny
           </Button>

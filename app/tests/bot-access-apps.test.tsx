@@ -9,7 +9,13 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { AppsSections, SkillsSections } from "@/components/bot-profile/access";
 import type { AgentProfile } from "@/lib/agents/queries";
 import type { AppAccess } from "@/lib/app-access/queries";
@@ -76,6 +82,9 @@ const tool = (ref: string, toolName: string) => ({
   inputSchema: {},
 });
 
+/** How many times the app states were read, so a Try again can be seen to read them again. */
+let appReads = 0;
+
 function serving(options: {
   role?: "admin" | "user";
   apps?: AppAccess[] | "fail";
@@ -84,10 +93,12 @@ function serving(options: {
   const { role = "user", apps = [], tools = [] } = options;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.startsWith(botAppsPath("expenses")))
+    if (url.startsWith(botAppsPath("expenses"))) {
+      appReads += 1;
       return apps === "fail"
         ? Response.json({ error: "nope" }, { status: 500 })
         : botAppsResponse(apps);
+    }
     if (url.startsWith(botGrantsPath("expenses")))
       return botGrantsResponse({ tools });
     if (url.includes("/handoff"))
@@ -303,9 +314,14 @@ test("when the states cannot be read, the apps are still listed and the failure 
     ],
   });
   const view = draw();
-  expect((await view.findByRole("alert")).textContent).toContain(
-    "Couldn't check whether each app is ready for you. Try again in a moment.",
+  const alert = await view.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "Couldn't check whether each app is ready for you.",
   );
+  // The notice offers to read the states again, where it used to say to reload the page.
+  const before = appReads;
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(appReads).toBeGreaterThan(before));
   expect(await view.findByText("Google Drive")).toBeTruthy();
 });
 

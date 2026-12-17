@@ -8,23 +8,13 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { FormDialog } from "@/components/bots/form-dialog";
+import { BotRows, InlineError, RowsShimmer } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { PrimaryButton, SegmentedTabs } from "@/components/liquid";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -93,28 +83,35 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
   const unpublish = useMutation(unpublishTeamBotMutationOptions(queryClient));
   const [copied, setCopied] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  if (data.isPending) return null;
+  if (data.isPending) {
+    return (
+      <PageSection title="Published">
+        <RowsShimmer label="Loading who can use this Bot" rows={1} />
+      </PageSection>
+    );
+  }
   if (data.error) {
     return (
-      <p className="mt-6 text-destructive text-sm" role="alert">
-        {data.error.message}
-      </p>
+      <InlineError
+        onRetry={() => void data.refetch()}
+        retrying={data.isFetching}
+      >
+        Couldn't load who this Bot is published to.
+      </InlineError>
     );
   }
   const published = data.data.find((bot) => bot.botId === agent.id);
   // A Bot is its owner's to publish, and one missing from the published list isn't published yet.
-  const publishable = agent.mine && published === undefined;
+  const canPublish = agent.mine;
 
   return (
     <>
       <PageSection title="Published">
         {unpublish.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {unpublish.error.message}
-          </p>
+          <InlineError>{unpublish.error.message}</InlineError>
         ) : null}
         {published ? (
-          <PageRows>
+          <BotRows>
             <Item size="sm">
               <ItemMedia variant="icon">
                 <IconUsersGroup />
@@ -140,7 +137,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                     disabled={unpublish.isPending}
                     onClick={() => unpublish.mutate(agent.id)}
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Unpublish
                   </Button>
@@ -166,38 +163,67 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                       .then(() => setCopied(true))
                   }
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {copied ? "Copied" : "Copy link"}
                 </Button>
               </ItemActions>
             </Item>
-          </PageRows>
+          </BotRows>
         ) : (
-          <PageEmpty
-            icon={IconShare}
-            title={
-              agent.visibility === "public"
-                ? "Not published to the organization"
-                : "Not published"
-            }
-          >
-            {agent.visibility === "public"
-              ? "It's public, so everyone on OpenBot can already use it."
-              : agent.mine
-                ? "Only you can use it."
-                : null}
-          </PageEmpty>
+          /*
+           * One row that says where it stands and holds the one thing to do about it. It used to be
+           * an empty-state poster above a second card whose only row opened the same dialog.
+           */
+          <BotRows>
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                <IconShare />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>
+                  {agent.visibility === "public"
+                    ? "Not published to the organization"
+                    : "Not published"}
+                </ItemTitle>
+                <ItemDescription>
+                  {agent.visibility === "public"
+                    ? "It's public, so everyone on OpenBot can already use it."
+                    : agent.mine
+                      ? "Only you can use it."
+                      : "Its owner hasn't published it."}
+                </ItemDescription>
+              </ItemContent>
+              {canPublish ? (
+                <ItemActions>
+                  {/* The page's one bold action. */}
+                  <PrimaryButton
+                    className="shrink-0 font-medium"
+                    onClick={() => setPublishing(true)}
+                    size="sm"
+                  >
+                    Publish
+                  </PrimaryButton>
+                </ItemActions>
+              ) : null}
+            </Item>
+          </BotRows>
         )}
+        {canPublish && !published ? (
+          <p className="mt-3 text-pretty text-muted-foreground text-sm leading-relaxed">
+            Only the people and teams you publish it to can use it. You can
+            unpublish at any time.
+          </p>
+        ) : null}
       </PageSection>
-      {agent.mine && (published || publishable) ? (
+      {canPublish && published ? (
         <PageSection
           description="Only the people and teams you publish it to can use it. You can unpublish at any time."
-          title={published ? "Who it is published to" : "Publish"}
+          title="Who it is published to"
         >
           {/* More than one value (an audience, then people and teams), so a summary row and a
               dialog, not a form on the page. */}
-          <PageRows>
+          <BotRows>
             <Item
               render={
                 <button onClick={() => setPublishing(true)} type="button" />
@@ -215,15 +241,15 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                 <IconChevronRight className="size-4 text-muted-foreground" />
               </ItemActions>
             </Item>
-          </PageRows>
-          {publishing ? (
-            <PublishDialog
-              botId={agent.id}
-              current={published}
-              onClose={() => setPublishing(false)}
-            />
-          ) : null}
+          </BotRows>
         </PageSection>
+      ) : null}
+      {publishing ? (
+        <PublishDialog
+          botId={agent.id}
+          current={published}
+          onClose={() => setPublishing(false)}
+        />
       ) : null}
       {isOrganizationAdmin(me?.role) && published ? (
         <PageSection
@@ -283,13 +309,14 @@ function audienceSummary(current: TeamBot | undefined): string {
     countLabel(current.teams?.length ?? 0, "team", "teams", ""),
     countLabel(current.groups?.length ?? 0, "group", "groups", ""),
   ].filter(Boolean);
-  return parts.length ? parts.join(", ") : AUDIENCES.people;
+  return parts.length ? parts.join(", ") : "Specific people or teams";
 }
 
-const AUDIENCES = {
-  team: EVERYONE_WORDS,
-  people: "Specific people or teams",
-} as const;
+/** Who it is published to, both answers on show. Labels short enough to sit side by side. */
+const AUDIENCES = [
+  { label: EVERYONE_WORDS, value: "team" },
+  { label: "People or teams", value: "people" },
+] as const;
 
 /**
  * Who a Bot is published to: everyone in the organization, or named people and teams. Mounted only
@@ -323,164 +350,113 @@ function PublishDialog({
       return next;
     });
   return (
-    <Dialog onOpenChange={(next) => !next && onClose()} open>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {current ? "Who it is published to" : "Publish"}
-          </DialogTitle>
-          <DialogDescription>
-            Only the people and teams you publish it to can use it. You can
-            unpublish at any time.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="mt-4 overflow-y-auto">
-          {/* The submit button is in the footer and reaches this form by id, so DialogBody stays a
-              direct child of DialogContent and keeps scrolling. */}
-          <form
-            id={formId}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const named = audience === "people";
-              publish.mutate(
-                {
-                  botId,
-                  audience,
-                  emails: named ? list(emails) : [],
-                  groups: named ? groups : [],
-                  teams: named ? [...chosen] : [],
-                },
-                { onSuccess: onClose },
-              );
-            }}
+    <FormDialog
+      description="Only the people and teams you publish it to can use it. You can unpublish at any time."
+      error={publish.error?.message}
+      onClose={onClose}
+      onSubmit={() => {
+        const named = audience === "people";
+        return publish.mutateAsync({
+          botId,
+          audience,
+          emails: named ? list(emails) : [],
+          groups: named ? groups : [],
+          teams: named ? [...chosen] : [],
+        });
+      }}
+      pending={publish.isPending}
+      pendingLabel="Publishing…"
+      submitLabel={current ? "Update" : "Publish"}
+      title={current ? "Who It Is Published To" : "Publish Bot"}
+    >
+      {/* Two answers, so both are on show: a list that opens would hide one behind a press. */}
+      <SegmentedTabs
+        aria-label="Published to"
+        className="w-full"
+        onValueChange={setAudience}
+        options={AUDIENCES}
+        value={audience}
+      />
+      {audience === "people" ? (
+        <FieldGroup>
+          {/*
+           * A `fieldset` because that is what a group of tickboxes is, named by the heading above
+           * it. `min-w-0` undoes the min-content floor a fieldset brings, which a long team name
+           * would push the dialog out to.
+           */}
+          <fieldset
+            aria-labelledby={`${formId}-teams`}
+            className="flex min-w-0 flex-col gap-2"
           >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-audience`}>
-                  Published to
-                </FieldLabel>
-                <Select
-                  items={AUDIENCES}
-                  onValueChange={(value) => {
-                    if (value === "team" || value === "people") {
-                      setAudience(value);
-                    }
-                  }}
-                  value={audience}
-                >
-                  <SelectTrigger className="w-full" id={`${formId}-audience`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(AUDIENCES) as (keyof typeof AUDIENCES)[]).map(
-                      (value) => (
-                        <SelectItem key={value} value={value}>
-                          {AUDIENCES[value]}
-                        </SelectItem>
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {audience === "people" ? (
-                <>
-                  {/*
-                   * A `fieldset` because that is what a group of tickboxes is, named by the heading
-                   * above it. `min-w-0` undoes the min-content floor a fieldset brings, which a long
-                   * team name would push the dialog out to.
-                   */}
-                  <fieldset
-                    aria-labelledby={`${formId}-teams`}
-                    className="flex min-w-0 flex-col gap-2"
-                  >
-                    <p
-                      className="font-medium text-xs leading-none"
-                      id={`${formId}-teams`}
-                    >
-                      Teams
-                    </p>
-                    {teams.isPending ? null : teams.error ? (
-                      <p className="text-destructive text-sm" role="alert">
-                        {teams.error.message}
-                      </p>
-                    ) : teams.data.teams.length === 0 ? (
-                      <p className="text-muted-foreground text-sm">
-                        There are no teams yet. An admin creates them on the
-                        Teams page.
-                      </p>
-                    ) : (
-                      <div className="max-h-48 space-y-2 overflow-y-auto">
-                        {teams.data.teams.map((team) => (
-                          // A long name wraps under itself: cut short, two teams could read alike.
-                          <div className="flex items-start gap-2" key={team.id}>
-                            <Checkbox
-                              checked={chosen.has(team.id)}
-                              className="mt-0.5"
-                              id={`${formId}-team-${team.id}`}
-                              onCheckedChange={() => toggle(team.id)}
-                            />
-                            <label
-                              className="min-w-0 break-words text-sm"
-                              htmlFor={`${formId}-team-${team.id}`}
-                            >
-                              {team.name}
-                            </label>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </fieldset>
-                  <Field>
-                    <FieldLabel htmlFor={`${formId}-people`}>
-                      People, by email
-                    </FieldLabel>
-                    <Input
-                      id={`${formId}-people`}
-                      onChange={(event) => setEmails(event.target.value)}
-                      placeholder="Comma separated"
-                      value={emails}
-                    />
-                  </Field>
-                  {groups.length > 0 ? (
-                    <Field>
-                      <p
-                        className="font-medium text-xs leading-none"
-                        id={`${formId}-groups`}
-                      >
-                        Directory groups
-                      </p>
-                      <FieldDescription>
-                        It stays published to {groups.join(", ")}. To reach more
-                        people, choose a team.
-                      </FieldDescription>
-                    </Field>
-                  ) : null}
-                </>
-              ) : null}
-              <SharedAppNotice botId={botId} reason="publish" />
-            </FieldGroup>
-          </form>
-          {publish.error ? (
-            <p className="mt-4 text-destructive text-sm" role="alert">
-              {publish.error.message}
+            <p
+              className="font-medium text-sm leading-none"
+              id={`${formId}-teams`}
+            >
+              Teams
             </p>
+            {teams.isPending ? (
+              <RowsShimmer label="Loading teams" media="none" rows={2} />
+            ) : teams.error ? (
+              <InlineError
+                className="mt-0"
+                onRetry={() => void teams.refetch()}
+                retrying={teams.isFetching}
+              >
+                Couldn't load the teams.
+              </InlineError>
+            ) : teams.data.teams.length === 0 ? (
+              <p className="text-pretty text-muted-foreground text-sm">
+                There are no teams yet. An admin creates them on the Teams page.
+              </p>
+            ) : (
+              <div className="max-h-48 space-y-2 overflow-y-auto">
+                {teams.data.teams.map((team) => (
+                  // A long name wraps under itself: cut short, two teams could read alike.
+                  <div className="flex items-start gap-2" key={team.id}>
+                    <Checkbox
+                      checked={chosen.has(team.id)}
+                      className="mt-0.5"
+                      id={`${formId}-team-${team.id}`}
+                      onCheckedChange={() => toggle(team.id)}
+                    />
+                    <label
+                      className="min-w-0 break-words text-sm"
+                      htmlFor={`${formId}-team-${team.id}`}
+                    >
+                      {team.name}
+                    </label>
+                  </div>
+                ))}
+              </div>
+            )}
+          </fieldset>
+          <Field>
+            <FieldLabel htmlFor={`${formId}-people`}>
+              People, by email
+            </FieldLabel>
+            <Input
+              className="h-10"
+              id={`${formId}-people`}
+              onChange={(event) => setEmails(event.target.value)}
+              placeholder="Comma separated"
+              value={emails}
+            />
+          </Field>
+          {groups.length > 0 ? (
+            <Field>
+              <p className="font-medium text-sm leading-none">
+                Directory groups
+              </p>
+              <FieldDescription>
+                It stays published to {groups.join(", ")}. To reach more people,
+                choose a team.
+              </FieldDescription>
+            </Field>
           ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
-            Cancel
-          </Button>
-          <Button
-            disabled={publish.isPending}
-            form={formId}
-            size="sm"
-            type="submit"
-          >
-            {current ? "Update" : "Publish"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </FieldGroup>
+      ) : null}
+      <SharedAppNotice botId={botId} reason="publish" />
+    </FormDialog>
   );
 }
 
@@ -511,15 +487,8 @@ function Assignments({
   const assigned = bot.assignedGroups ?? [];
   return (
     <>
-      {remove.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {remove.error.message}
-        </p>
-      ) : null}
-      {assigned.length === 0 ? (
-        <PageEmpty icon={IconUsersGroup} title="Not assigned to anyone" />
-      ) : null}
-      <PageRows>
+      {remove.error ? <InlineError>{remove.error.message}</InlineError> : null}
+      <BotRows>
         {assigned.map((value) => {
           const name = assignmentName(value, teams);
           return (
@@ -543,7 +512,7 @@ function Assignments({
                       })
                     }
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     Remove
                   </Button>
@@ -562,12 +531,16 @@ function Assignments({
           </ItemMedia>
           <ItemContent>
             <ItemTitle>Assign to a team or everyone</ItemTitle>
+            {/* The empty state, said in the row that fixes it rather than in a box above it. */}
+            {assigned.length === 0 ? (
+              <ItemDescription>Not assigned to anyone yet.</ItemDescription>
+            ) : null}
           </ItemContent>
           <ItemActions>
             <IconChevronRight className="size-4 text-muted-foreground" />
           </ItemActions>
         </Item>
-      </PageRows>
+      </BotRows>
       {assigning ? (
         <AssignDialog
           bot={bot}
@@ -600,66 +573,40 @@ function AssignDialog({
   );
   const [group, setGroup] = useState<string | null>(null);
   return (
-    <Dialog onOpenChange={(next) => !next && onClose()} open>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Assign {bot.name}</DialogTitle>
-          <DialogDescription>
-            It's pinned at the top of their Bots list, and they can't hide it.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="mt-4">
-          <form
-            id={formId}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (group === null) return;
-              assign.mutate(
-                { botId: bot.botId, group },
-                { onSuccess: onClose },
-              );
-            }}
-          >
-            <Field>
-              <FieldLabel htmlFor={`${formId}-group`}>Assign to</FieldLabel>
-              <Select
-                items={choices}
-                onValueChange={(value) => setGroup(String(value))}
-                value={group}
-              >
-                <SelectTrigger className="w-full" id={`${formId}-group`}>
-                  <SelectValue placeholder="Choose a team or everyone" />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(choices).map(([value, name]) => (
-                    <SelectItem key={value} value={value}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </form>
-          {assign.error ? (
-            <p className="mt-4 text-destructive text-sm" role="alert">
-              {assign.error.message}
-            </p>
-          ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
-            Cancel
-          </Button>
-          <Button
-            disabled={group === null || assign.isPending}
-            form={formId}
-            size="sm"
-            type="submit"
-          >
-            Assign
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      description="It's pinned at the top of their Bots list, and they can't hide it."
+      disabled={group === null}
+      error={assign.error?.message}
+      onClose={onClose}
+      onSubmit={() =>
+        group === null
+          ? undefined
+          : assign.mutateAsync({ botId: bot.botId, group })
+      }
+      pending={assign.isPending}
+      pendingLabel="Assigning…"
+      submitLabel="Assign"
+      title={`Assign ${bot.name}`}
+    >
+      <Field>
+        <FieldLabel htmlFor={`${formId}-group`}>Assign to</FieldLabel>
+        <Select
+          items={choices}
+          onValueChange={(value) => setGroup(String(value))}
+          value={group}
+        >
+          <SelectTrigger className="h-10 w-full" id={`${formId}-group`}>
+            <SelectValue placeholder="Choose a team or everyone" />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(choices).map(([value, name]) => (
+              <SelectItem key={value} value={value}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </FormDialog>
   );
 }

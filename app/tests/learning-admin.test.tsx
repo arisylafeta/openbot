@@ -108,13 +108,12 @@ test("an administrator excludes a Bot and saves without losing the default or pa
     { preconnect: originalFetch.preconnect },
   );
   const view = page();
+  // A select in the app's own glass, not the browser's: opened and picked from, as a person does.
   const user = userEvent.setup({ document });
   await user.click(
     await view.findByRole("combobox", { name: "bot participation" }),
   );
-  await user.click(
-    await view.findByRole("option", { name: "Leave out of Learning" }),
-  );
+  await user.click(await view.findByRole("option", { name: "Leave out" }));
   fireEvent.click(view.getByRole("button", { name: "Save Learning settings" }));
   await waitFor(() =>
     expect(saved).toEqual({
@@ -183,6 +182,7 @@ test("active and hidden Bots both have participation controls", async () => {
 });
 
 // Seen in WebKit: the page's native select and checkbox drew as grey system boxes, unlike every other control.
+// The switch for automatic learning is the app's own, as every on/off on these pages is.
 test("Automatic learning draws OpenBot's own controls, not the browser's", async () => {
   serve(
     {
@@ -204,9 +204,9 @@ test("Automatic learning draws OpenBot's own controls, not the browser's", async
   ).toBe("select-trigger");
   expect(
     view
-      .getByRole("checkbox", { name: /Turn on automatic learning/ })
+      .getByRole("switch", { name: /Turn on automatic learning/ })
       .getAttribute("data-slot"),
-  ).toBe("checkbox");
+  ).toBe("switch");
   expect(view.container.querySelector("select")).toBeNull();
 });
 
@@ -214,7 +214,7 @@ test("Automatic learning draws OpenBot's own controls, not the browser's", async
 test("the container picker shows the deployment default as chosen, not as an empty picker", async () => {
   serve({ enabled: true, defaultTarget: { containerId: "openbot" } }, null);
   const view = page();
-  await view.findByRole("checkbox", { name: /Turn on automatic learning/ });
+  await view.findByRole("switch", { name: /Turn on automatic learning/ });
   const shown = view.getByRole("combobox", { name: "Show the container for" });
   expect(shown.textContent).toContain("Deployment default");
   expect(shown.hasAttribute("data-placeholder")).toBe(false);
@@ -1198,7 +1198,7 @@ describe("reviewing proposed skills", () => {
     });
     const view = shared();
     await userEvent.setup({ document }).click(
-      await view.findByRole("checkbox", {
+      await view.findByRole("switch", {
         name: /Turn on automatic learning/,
       }),
     );

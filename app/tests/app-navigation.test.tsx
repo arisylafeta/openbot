@@ -18,7 +18,6 @@ import {
 import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
-import { TeamFeaturesDialog } from "@/components/edition/team-features-dialog";
 import { CommandMenu } from "@/components/navigation/command-menu";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { agentKeys } from "@/lib/agents/queries";
@@ -27,7 +26,7 @@ import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { botLifecycleKeys } from "@/lib/bot-lifecycle/queries";
 import { channelKeys } from "@/lib/channels/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
-import { isNavigationLink, NAVIGATION, navigationFor } from "@/lib/navigation";
+import { NAVIGATION, navigationFor } from "@/lib/navigation";
 import { userPreferencesQueryOptions } from "@/lib/settings/message-list";
 import { Route as AdminRoute } from "@/routes/_authed/admin/route";
 import { ME_PATH, meResponse } from "./accounts-api";
@@ -59,11 +58,7 @@ const originalWebSocket = globalThis.WebSocket;
 const clients: QueryClient[] = [];
 
 beforeAll(() => {
-  // The business dialog's booking calendar keeps its address but never fetches it.
-  GlobalRegistrator.register({
-    url: "http://localhost/",
-    settings: { navigation: { disableChildFrameNavigation: true } },
-  });
+  GlobalRegistrator.register({ url: "http://localhost/" });
   globalThis.WebSocket = OfflineWebSocket as unknown as typeof WebSocket;
 });
 beforeEach(() => {
@@ -158,8 +153,6 @@ function renderSidebar(
       component: () => (
         <SidebarProvider>
           <AppSidebar />
-          {/* Mounted once by the signed-in layout; here so the entry has something to open. */}
-          <TeamFeaturesDialog />
           <CommandMenu />
         </SidebarProvider>
       ),
@@ -184,7 +177,6 @@ function links(root: HTMLElement) {
 
 function expected(role: "admin" | "user", section: "primary" | "account") {
   return navigationFor(role)
-    .filter(isNavigationLink)
     .filter((item) => item.section === section)
     .map((item) => ({ label: item.label, to: item.to }));
 }
@@ -355,13 +347,9 @@ test("the owner of an organization is offered Admin and let into it, as an admin
   expect(await meets("member")).toBe("/");
 });
 
-test("the personal edition has Admin, and the feature list beside it", () => {
+test("the personal edition has Admin, and nothing the team edition lacks", () => {
   const personal = navigationFor("admin", "personal");
-  expect(
-    personal.some((item) => item.kind !== "dialog" && item.to === "/admin"),
-  ).toBe(true);
-  const dialogs = personal.filter((item) => item.kind === "dialog");
-  expect(dialogs.map((item) => item.id)).toEqual(["team-features"]);
+  expect(personal.some((item) => item.to === "/admin")).toBe(true);
   // Routines and Skills are in the main menu, as in the team edition. Memory isn't offered.
   expect(personal.map((item) => item.id)).toEqual([
     "bots",
@@ -370,7 +358,6 @@ test("the personal edition has Admin, and the feature list beside it", () => {
     "skills",
     "connections",
     "admin",
-    "team-features",
     "settings",
   ]);
   // Admin is still for an admin only, in this edition as in the other.
@@ -380,7 +367,6 @@ test("the personal edition has Admin, and the feature list beside it", () => {
     "routines",
     "skills",
     "connections",
-    "team-features",
     "settings",
   ]);
   // The team edition is unchanged.
@@ -388,27 +374,18 @@ test("the personal edition has Admin, and the feature list beside it", () => {
   expect(navigationFor("admin").map((item) => item.id)).toContain("admin");
 });
 
-test("in the personal edition the menu opens Admin, and OpenBot for Business beside it", async () => {
+test("in the personal edition the menu opens Admin and Settings, and nothing else", async () => {
   const { view, user } = renderSidebar("admin", "personal");
   await user.click(await view.findByRole("button", { name: /Maya Chen/ }));
   const menu = await view.findByRole("menu");
   expect(
     within(menu).getByRole("menuitem", { name: "Admin" }).getAttribute("href"),
   ).toBe("/admin");
-  const entry = within(menu).getByRole("menuitem", {
-    name: "OpenBot for Business",
-  });
-  // As wide as the links beside it, and marked with OpenBot's own logo.
-  expect(entry.className).toContain("w-full");
-  expect(entry.querySelector("svg image")).toBeTruthy();
-  await user.click(entry);
-  const dialog = await view.findByRole("dialog");
   expect(
-    within(dialog).getByRole("heading", {
-      level: 2,
-      name: "OpenBot for Business",
-    }),
-  ).toBeTruthy();
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Admin", "Settings"]);
 });
 
 test("a single-person install has no Sign out, because nobody signed in", async () => {

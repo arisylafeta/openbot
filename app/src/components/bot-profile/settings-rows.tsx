@@ -7,7 +7,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import {
   Item,
   ItemActions,
@@ -231,7 +232,7 @@ export function BotSettingsRows({ agent }: { agent: AgentProfile }) {
 
   return (
     <PageSection title="Settings for this Bot">
-      <PageRows>
+      <BotRows>
         {rows.map(({ to, title, icon: Icon, summary }, index) => (
           <Fragment key={to}>
             {index > 0 ? <Separator /> : null}
@@ -252,7 +253,7 @@ export function BotSettingsRows({ agent }: { agent: AgentProfile }) {
             </Item>
           </Fragment>
         ))}
-      </PageRows>
+      </BotRows>
     </PageSection>
   );
 }

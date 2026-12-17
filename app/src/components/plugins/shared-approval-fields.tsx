@@ -36,6 +36,10 @@ const AUDIENCES: { audience: SharedUseApproval["audience"]; label: string }[] =
     { audience: "team", label: "Everyone" },
   ];
 
+/** One choice: a row tall enough for a thumb, with the fill a row takes under the pointer. */
+const CHOICE =
+  "-mx-2 flex min-h-9 cursor-pointer items-center gap-2.5 rounded-row px-2 py-1.5 transition-colors duration-fast ease-out hover:bg-surface-hover max-sm:min-h-11";
+
 /**
  * Who may use a shared account through one Bot: the audience the Bot has now, offered as the
  * default, which an admin can change here. Only its owner, everyone in the organization, or the
@@ -50,14 +54,15 @@ export function SharedApprovalFields({
   onChange: (next: SharedUseApproval) => void;
 }) {
   return (
-    <fieldset className="min-w-0 space-y-2 text-sm">
-      <legend className="font-medium">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0 text-sm">
+      <legend className="mb-1.5 p-0 font-medium">
         Who can use the shared account through this Bot
       </legend>
       {AUDIENCES.map((option) => (
         <Fragment key={option.audience}>
-          <label className="flex items-center gap-2">
+          <label className={CHOICE}>
             <input
+              className="size-4 shrink-0 accent-primary"
               checked={value.audience === option.audience}
               name="shared-audience"
               onChange={() =>
@@ -77,8 +82,9 @@ export function SharedApprovalFields({
           ) : null}
         </Fragment>
       ))}
-      <label className="flex items-center gap-2">
+      <label className={CHOICE}>
         <input
+          className="size-4 shrink-0 accent-primary"
           checked={value.outsideInput}
           onChange={(event) =>
             onChange({ ...value, outsideInput: event.target.checked })

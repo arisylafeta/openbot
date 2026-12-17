@@ -107,7 +107,7 @@ function CommandEntry({
         aside={
           entry.at === undefined ? null : (
             <time
-              className="shrink-0 text-[10px] text-muted-foreground tabular-nums"
+              className="shrink-0 text-muted-foreground text-xs tabular-nums"
               dateTime={new Date(entry.at).toISOString()}
             >
               {timeOf(entry.at)}
@@ -142,7 +142,7 @@ function BrowserEntry({ entry }: { entry: ComputerActivity }) {
   const Icon = BROWSER_ICONS[step];
   const failed = entry.refused === true || entry.failed === true;
   return (
-    <li className="border-border/60 border-b py-2 last:border-b-0">
+    <li className="py-2">
       <div className="flex items-baseline gap-2">
         <Icon
           aria-hidden
@@ -160,7 +160,7 @@ function BrowserEntry({ entry }: { entry: ComputerActivity }) {
         ) : null}
         {entry.at === undefined ? null : (
           <time
-            className="ml-auto shrink-0 text-[10px] text-muted-foreground tabular-nums"
+            className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums"
             dateTime={new Date(entry.at).toISOString()}
           >
             {timeOf(entry.at)}
@@ -205,7 +205,7 @@ function Entry({ entry }: { entry: ComputerActivity }) {
     (typeof entry.exitCode === "number" && entry.exitCode !== 0);
 
   return (
-    <li className="border-border/60 border-b py-2 last:border-b-0">
+    <li className="py-2">
       <div className="flex items-baseline gap-2">
         <Icon
           aria-hidden
@@ -230,7 +230,7 @@ function Entry({ entry }: { entry: ComputerActivity }) {
         </code>
         {entry.at === undefined ? null : (
           <time
-            className="ml-auto shrink-0 text-[10px] text-muted-foreground tabular-nums"
+            className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums"
             dateTime={new Date(entry.at).toISOString()}
           >
             {timeOf(entry.at)}
@@ -288,7 +288,7 @@ export function ActivityLog({ computerId }: { computerId: string }) {
   const newestFirst = [...entries].reverse();
 
   return (
-    <ul className="min-w-0">
+    <ul className="flex min-w-0 flex-col gap-1">
       {newestFirst.map((entry) =>
         entry.kind === "command" ? (
           <CommandEntry computerId={computerId} entry={entry} key={entry.id} />

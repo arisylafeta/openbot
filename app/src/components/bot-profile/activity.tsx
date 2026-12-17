@@ -15,16 +15,18 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
 import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+  BotEmpty,
+  BotRows,
+  InlineError,
+  RowsShimmer,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { Pill, RowAction, RowActions } from "@/components/liquid";
 import {
   SettingRow,
   useCheckInsBlocked,
 } from "@/components/suggestions/proactive-panel";
 import { TaskRow } from "@/components/tasks/task-row";
-import { Button } from "@/components/ui/button";
 import {
   Item,
   ItemActions,
@@ -60,7 +62,6 @@ import { relativeTime } from "@/lib/relative-time";
 import { routinesQueryOptions } from "@/lib/routines/queries";
 import { orderTasks } from "@/lib/tasks/groups";
 import { taskListQueryOptions } from "@/lib/tasks/queries";
-import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { useBotActivity } from "./use-bot-reads";
 
@@ -81,6 +82,15 @@ const KIND_LABEL: Record<ActivityKind, string> = {
   question: "Question",
   follow_up: "Follow-up",
 };
+
+/** Statuses that ended badly, so their pill is red. */
+const FAILED = new Set(["failed", "error", "denied", "cancelled", "timed_out"]);
+
+/** "timed_out" as "Timed out": the ledger's word, said as a label. */
+function statusLabel(status: string): string {
+  const words = status.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /** Where an item opens: its conversation when it has one, otherwise the screen that owns its kind. */
 function linkFor(item: ActivityItem, agentId: string) {
@@ -108,7 +118,7 @@ export function ActivityRow({
 }: {
   agentId: string;
   item: ActivityItem;
-  /** Under way now: a pulsing dot on its icon, amber when it is waiting on the person. */
+  /** Under way now: its status pill carries a dot, amber when it is waiting on the person. */
   live?: boolean;
 }) {
   const stop = useMutation(stopHandoffMutationOptions(queryClient));
@@ -117,47 +127,55 @@ export function ActivityRow({
   const link = linkFor(item, agentId);
   const when = relativeTime(item.at);
   const control = item.stoppable ? (
-    <Button
+    <RowAction
       disabled={stop.isPending}
-      onClick={() => stop.mutate({ agentId, id: item.id })}
-      size="sm"
-      variant="outline"
+      onSelect={() => stop.mutate({ agentId, id: item.id })}
     >
       {stop.isPending ? "Stopping…" : "Stop"}
-    </Button>
+    </RowAction>
   ) : item.cancellable ? (
-    <Button
+    <RowAction
       disabled={cancel.isPending}
-      onClick={() => cancel.mutate({ agentId, id: item.id })}
-      size="sm"
-      variant="outline"
+      onSelect={() => cancel.mutate({ agentId, id: item.id })}
     >
       {cancel.isPending ? "Cancelling…" : "Cancel"}
-    </Button>
+    </RowAction>
   ) : null;
   const content = (
     <>
-      <ItemMedia className="relative" variant="icon">
+      <ItemMedia variant="icon">
         <Icon />
-        {live ? (
-          <span
-            aria-hidden="true"
-            className={cn(
-              "absolute -top-0.5 -right-0.5 size-2 animate-pulse rounded-full ring-2 ring-card",
-              item.needsYou ? "bg-amber-500" : "bg-emerald-500",
-            )}
-          />
-        ) : null}
       </ItemMedia>
-      {/* One line, cut with an ellipsis; the whole title shows on hover. */}
+      {/*
+       * The title, whole on two lines before it is cut (and whole on hover), then one quiet line
+       * under it that leads with where the work stands, as a pill, so a list of rows can be read
+       * down its second line alone.
+       */}
       <ItemContent className="min-w-0">
-        <ItemTitle className="block w-auto truncate" title={item.title}>
-          {item.title}
+        {/* Its own span: `ItemTitle` cuts a bare string to one line, and a title gets two. */}
+        <ItemTitle className="w-auto" title={item.title}>
+          <span className="line-clamp-2 min-w-0 text-pretty">{item.title}</span>
         </ItemTitle>
-        <ItemDescription>
-          {KIND_LABEL[item.kind]} · {item.needsYou ? "needs you" : item.status}
-          {when ? ` · ${when}` : ""}
-          {item.detail ? ` · ${item.detail}` : ""}
+        <ItemDescription className="line-clamp-none flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+          <Pill
+            dot={live}
+            tone={
+              item.needsYou
+                ? "warning"
+                : live
+                  ? "success"
+                  : FAILED.has(item.status)
+                    ? "danger"
+                    : "neutral"
+            }
+          >
+            {item.needsYou ? "Needs you" : statusLabel(item.status)}
+          </Pill>
+          <span>
+            {KIND_LABEL[item.kind]}
+            {when ? ` · ${when}` : ""}
+            {item.detail ? ` · ${item.detail}` : ""}
+          </span>
         </ItemDescription>
       </ItemContent>
     </>
@@ -166,20 +184,21 @@ export function ActivityRow({
    * A row with a Stop or Cancel keeps the row itself unlinked, so the button is not nested inside a
    * link; the conversation is still one click away through the title's own link.
    */
-  if (control)
+  if (control) {
     return (
-      <Item size="sm">
+      <Item className="flex-nowrap" size="sm">
         {content}
+        {/* One group at the row's end; on a phone it folds into a single "more" button, so the
+            title keeps the row's width and nothing wraps under it. */}
         <ItemActions>
-          {link ? (
-            <Button render={link} size="sm" variant="ghost">
-              Open
-            </Button>
-          ) : null}
-          {control}
+          <RowActions label={`Actions for ${item.title}`}>
+            {link ? <RowAction render={link}>Open</RowAction> : null}
+            {control}
+          </RowActions>
         </ItemActions>
       </Item>
     );
+  }
   return link ? (
     <Item render={link} size="sm">
       {content}
@@ -269,7 +288,7 @@ export function BotActivityGlance({ agentId }: { agentId: string }) {
   if (pending || upcoming.length === 0) return null;
   return (
     <PageSection title="Activity">
-      <PageRows>
+      <BotRows>
         {upcoming.map(({ item, live }) => (
           <Fragment key={item.id}>
             <ActivityRow agentId={agentId} item={item} live={live} />
@@ -281,7 +300,7 @@ export function BotActivityGlance({ agentId }: { agentId: string }) {
           agentId={agentId}
           groups={groups}
         />
-      </PageRows>
+      </BotRows>
     </PageSection>
   );
 }
@@ -302,7 +321,6 @@ export function BotActivityRow({ agentId }: { agentId: string }) {
         agentId={agentId}
         groups={groups}
         title="Activity"
-        withIcon
       />
     </>
   );
@@ -313,28 +331,25 @@ function AllActivityItem({
   agentId,
   groups,
   title = "All activity",
-  withIcon = false,
 }: {
   activity: BotActivity | undefined;
   agentId: string;
   /** What the Activity page lists, which the summary counts. */
   groups: readonly ActivityGroup[];
   title?: string;
-  withIcon?: boolean;
 }) {
   return (
     <Item
       render={<Link params={{ agentId }} to="/bots/$agentId/activity" />}
       size="sm"
     >
-      {withIcon ? (
-        <ItemMedia variant="icon">
-          <IconHistory />
-        </ItemMedia>
-      ) : null}
+      {/* Always its tile: without one its text started 44px left of every row above it. */}
+      <ItemMedia variant="icon">
+        <IconHistory />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
-        <ItemDescription>
+        <ItemDescription className="tabular-nums">
           {activity
             ? activitySummary(activity, groups)
             : "Couldn't load this Bot's activity."}
@@ -487,15 +502,17 @@ export function BotActivitySections({
   } = useActivityGroups(agentId, boardAbove);
   const bots = useQuery(agentListQueryOptions());
   const blocked = useCheckInsBlocked();
-  if (pending || activity.isPending) return null;
   if (activity.error)
     return (
-      <PageSection title="Activity">
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load this Bot's activity. Try again in a moment.
-        </p>
-      </PageSection>
+      <InlineError
+        onRetry={() => void activity.refetch()}
+        retrying={activity.isFetching}
+      >
+        Couldn't load this Bot's activity.
+      </InlineError>
     );
+  if (pending || activity.isPending)
+    return <RowsShimmer label="Loading this Bot's activity" rows={3} />;
   const titleOf = (channelId: string) => {
     const found = channel(channelId);
     return (found && conversationTitle(found)) || null;
@@ -504,18 +521,21 @@ export function BotActivitySections({
     <>
       {/* The tasks failing to load leaves the rest listed, and says which part is missing. */}
       {taskList.error ? (
-        <p className="text-destructive text-sm" role="alert">
-          Couldn't load this Bot's tasks. Try again in a moment.
-        </p>
+        <InlineError
+          onRetry={() => void taskList.refetch()}
+          retrying={taskList.isFetching}
+        >
+          Couldn't load this Bot's tasks.
+        </InlineError>
       ) : null}
       {groups.length === 0 && !taskList.error ? (
-        <PageEmpty icon={IconHistory} title="No activity yet">
+        <BotEmpty icon={IconHistory} title="No activity yet">
           Tasks, routines and check-ins show up here once this Bot starts them.
-        </PageEmpty>
+        </BotEmpty>
       ) : null}
       {groups.map((group) => (
         <PageSection key={group.id} title={group.title}>
-          <PageRows>
+          <BotRows>
             {group.entries.map((entry, index) => (
               <Fragment key={entry.key}>
                 {index > 0 ? <Separator /> : null}
@@ -547,7 +567,7 @@ export function BotActivitySections({
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>Routines</ItemTitle>
-                    <ItemDescription>
+                    <ItemDescription className="tabular-nums">
                       {routinesSummary(activity.data, {
                         goalRoutineIds,
                         checkIns: ownCheckIns.length,
@@ -560,7 +580,7 @@ export function BotActivitySections({
                 </Item>
               </>
             ) : null}
-          </PageRows>
+          </BotRows>
         </PageSection>
       ))}
       <BotActionsSection agentId={agentId} />
@@ -586,7 +606,7 @@ function BotActionsSection({ agentId }: { agentId: string }) {
   if (!personal && !admin) return null;
   return (
     <PageSection title="Actions">
-      <PageRows>
+      <BotRows>
         <Item
           render={
             personal ? (
@@ -611,7 +631,7 @@ function BotActionsSection({ agentId }: { agentId: string }) {
             <IconChevronRight className="size-4 text-muted-foreground" />
           </ItemActions>
         </Item>
-      </PageRows>
+      </BotRows>
     </PageSection>
   );
 }

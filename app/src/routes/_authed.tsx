@@ -1,12 +1,16 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import {
+  createFileRoute,
+  type ErrorComponentProps,
+  Outlet,
+  redirect,
+} from "@tanstack/react-router";
+import { type ReactNode, useEffect } from "react";
 import { BotLookProvider } from "../components/agents/bot-look";
 import { OpenFromApp } from "../components/desktop/open-from-app";
-import { TeamFeaturesDialog } from "../components/edition/team-features-dialog";
+import { systemStates } from "../components/layout/system-states";
 import { CommandMenu } from "../components/navigation/command-menu";
 import { NewOrganizationDialog } from "../components/organizations/new-organization-dialog";
 import { OrganizationBoundary } from "../components/organizations/organization-boundary";
-import { ReportedErrorComponent } from "../lib/error-reporting";
 import {
   connectedThroughDesktop,
   signOutThroughDesktop,
@@ -17,6 +21,7 @@ import {
   signedInUser,
 } from "../lib/auth/queries";
 import { CopilotProvider } from "../lib/copilot/provider";
+import { ReportedErrorComponent, reportAppError } from "../lib/error-reporting";
 import { AppHotkeys } from "../lib/hotkeys/app-hotkeys";
 import { rememberInvitationLink } from "../lib/organizations/invitation-link";
 import { learnShortenedToolNames } from "../lib/plugins/tool-names";
@@ -55,14 +60,14 @@ export const Route = createFileRoute("/_authed")({
   /*
    * A browser opened at the address of OpenBot on one computer is refused on the first question,
    * who is signed in: OpenBot answers only its own app there. It is told to open the app instead.
-   * Every other failure is the router's own error screen, as it was, and is told to OpenBot
+   * Every other failure is the app's route error state, as everywhere else, and is told to OpenBot
    * (lib/error-reporting.tsx). The refusal is OpenBot answering as it should, and is not.
    */
   errorComponent: (props) =>
     refusedForNotBeingItsApp(props.error) ? (
       <OpenFromApp />
     ) : (
-      <ReportedErrorComponent {...props} />
+      <AuthedRouteError {...props} />
     ),
   // Mounted INSIDE the authed boundary, not at the root: the runtime endpoint requires a session, so
   // a provider above the sign-in gate would open a run for a visitor who has not signed in yet.
@@ -78,8 +83,6 @@ export const Route = createFileRoute("/_authed")({
           <AppHotkeys />
           {/* The skin saved on the account, drawn over the browser's cached one once it loads. */}
           <SkinAccountSync />
-          {/* Opened by the personal edition's "OpenBot for Business" entry, from whichever skin draws it. */}
-          <TeamFeaturesDialog />
           {/* Opened by New organization in the account menu, for somebody who may create one. */}
           <NewOrganizationDialog />
           {/* The command palette, from Cmd/Ctrl+K and from the skins' menus. */}
@@ -90,6 +93,16 @@ export const Route = createFileRoute("/_authed")({
     </OrganizationBoundary>
   ),
 });
+
+/** The app's own route error state where there is one, reporting what it shows once. */
+function AuthedRouteError(props: ErrorComponentProps) {
+  const { error } = props;
+  useEffect(() => {
+    if (systemStates.RouteError) reportAppError("error_boundary", error);
+  }, [error]);
+  const Shown = systemStates.RouteError;
+  return Shown ? <Shown {...props} /> : <ReportedErrorComponent {...props} />;
+}
 
 /** Bots are drawn the way the active skin asks for, on every authed page and in every dialog over one. */
 function SkinBotLook({ children }: { children: ReactNode }) {

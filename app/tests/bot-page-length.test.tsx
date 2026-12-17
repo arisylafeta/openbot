@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   activitySummary,
   BotActivityGlance,
@@ -197,8 +203,12 @@ test("Scheduled keeps the follow-ups and queued runs Routines doesn't list, with
   expect(routines?.textContent).toContain("2 scheduled");
   expect(routines?.textContent).not.toContain("4 scheduled");
 
-  const cancel = followUpRow.querySelector("button") as HTMLButtonElement;
-  expect(cancel.textContent).toBe("Cancel");
+  // Its one action sits at the row's end, with the row's other actions, as a button.
+  const actions = followUpRow.querySelector(
+    "[data-slot=row-actions]",
+  ) as HTMLElement;
+  const cancel = within(actions).getByRole("button", { name: "Cancel" });
+  expect(within(followUpRow).getAllByRole("button")).toEqual([cancel]);
   fireEvent.click(cancel);
   await waitFor(() => expect(cancelled).toEqual(["wake-up:42"]));
 });
@@ -359,7 +369,7 @@ test("the Activity row counts the Bot's tasks as the Activity page lists them", 
   expect(await none.findByText("No tasks, routines or goals yet")).toBeTruthy();
 });
 
-test("a long title is cut to one line with an ellipsis, and the whole of it shows on hover", async () => {
+test("a long title is cut after two lines with an ellipsis, and the whole of it shows on hover", async () => {
   // Seen on the Bot page: "...releases) and post one l", cut mid-word with nothing to say so.
   const long =
     "Check the latest release of CopilotKit/OpenBot on GitHub (https://github.com/CopilotKit/OpenBot/releases) and post one line in this conversation with its version number (tag) and release date.";
@@ -371,11 +381,16 @@ test("a long title is cut to one line with an ellipsis, and the whole of it show
   });
 
   const title = await view.findByText(long);
-  expect(title.getAttribute("data-slot")).toBe("item-title");
-  expect(title.getAttribute("title")).toBe(long);
-  expect(title.className).toContain("truncate");
+  const row = title.closest("[data-slot=item-title]");
+  expect(row?.getAttribute("title")).toBe(long);
+  // Two lines before it is cut, where it used to be one; never more, and never one cut mid-word.
+  // (`ItemTitle` wraps a bare string in a one-line `truncate`, so the words have their own span.)
+  expect(title.className.split(" ")).toContain("line-clamp-2");
+  expect(title.className.split(" ")).not.toContain("line-clamp-1");
+  expect(title.className.split(" ")).not.toContain("truncate");
   // The row's content may shrink below its text, or the ellipsis never shows.
-  expect(title.parentElement?.className).toContain("min-w-0");
+  expect(title.className).toContain("min-w-0");
+  expect(row?.className).toContain("min-w-0");
 });
 
 test("a goal's activity row says Goal and opens the Bot's routines", async () => {
@@ -388,6 +403,11 @@ test("a goal's activity row says Goal and opens the Bot's routines", async () =>
   const title = await view.findByText("Close the month 1");
   const row = title.closest("a");
   expect(row?.getAttribute("href")).toBe("/bots/scout/routines");
-  expect(row?.textContent).toContain("Goal · running");
+  // Where it stands is a pill of its own, and the line beside it leads with what it is.
+  const line = row?.querySelector(
+    "[data-slot=item-description]",
+  ) as HTMLElement;
+  expect(within(line).getByText("Running")).toBeTruthy();
+  expect(line.textContent).toMatch(/^RunningGoal( · |$)/);
   expect(row?.textContent).not.toMatch(/responsibilit/i);
 });

@@ -1,11 +1,13 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { PrimaryButton } from "@/components/liquid";
 import {
   ChangeRows,
   PermissionsPreview,
 } from "@/components/admin/controls/describe-capabilities";
 import { DescribeField } from "@/components/boundaries/describe-rule";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage } from "@/components/edition/for-a-team";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
@@ -102,14 +104,19 @@ function DescribePermissionsPage() {
           footer={
             <>
               <Button
+                className="h-10 px-4"
                 render={(props) => <Link {...props} to="/admin/permissions" />}
                 variant="outline"
               >
                 Cancel
               </Button>
-              <Button disabled={!ready || save.isPending} type="submit">
+              <PrimaryButton
+                disabled={!ready || save.isPending}
+                size="md"
+                type="submit"
+              >
                 {save.isPending ? "Saving…" : "Save changes"}
-              </Button>
+              </PrimaryButton>
             </>
           }
         >
@@ -149,9 +156,9 @@ function DescribePermissionsPage() {
               />
             ) : null}
             {teams.error ? (
-              <p className="text-destructive text-sm" role="alert">
+              <InsetNotice>
                 Couldn't load teams. Try again in a moment.
-              </p>
+              </InsetNotice>
             ) : null}
             {changes.length > 0 && teams.data ? (
               <ChangeRows
@@ -169,16 +176,14 @@ function DescribePermissionsPage() {
             {current &&
             !current.check.ok &&
             current.check.problems.length === 0 ? (
-              <p className="text-destructive text-sm">{current.check.error}</p>
+              <InsetNotice>{current.check.error}</InsetNotice>
             ) : null}
             {changes.length > 0 && teams.data ? (
               <PermissionsPreview preview={preview} teams={teams.data.teams} />
             ) : null}
           </FieldGroup>
           {save.error ? (
-            <p className="mt-5 text-destructive text-sm" role="alert">
-              {save.error.message}
-            </p>
+            <InsetNotice className="mt-5">{save.error.message}</InsetNotice>
           ) : null}
         </PageCard>
       </form>

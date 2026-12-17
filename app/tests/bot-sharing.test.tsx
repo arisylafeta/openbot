@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SharingSections } from "@/components/bot-profile/sharing";
 import type { AgentProfile } from "@/lib/agents/queries";
@@ -32,7 +38,11 @@ import { settleReactWork } from "./settle-react-work";
  * whoever the server lets do it. Teams are chosen from the organization's own, never typed.
  */
 
-beforeAll(() => GlobalRegistrator.register());
+beforeAll(() => {
+  GlobalRegistrator.register();
+  // The kit's dialog waits on its pane's animations to open and close, and happy-dom has none.
+  Element.prototype.getAnimations ??= () => [];
+});
 afterEach(cleanup);
 afterAll(async () => {
   await settleReactWork();
@@ -141,27 +151,38 @@ function draw(agent: AgentProfile) {
   );
 }
 
+/** Sends a dialog's form, as its submit button would: the button sits outside the form it names. */
+function submit(button: HTMLElement) {
+  fireEvent.submit((button as HTMLButtonElement).form as HTMLFormElement);
+}
+
 test("an unpublished Bot of yours offers to publish it", async () => {
   serving([], "user");
   const view = draw(BOT);
   const user = userEvent.setup({ document });
-  await user.click(await view.findByRole("button", { name: /Audience/ }));
-  const dialog = await view.findByRole("dialog", { name: "Publish" });
-  expect(within(dialog).getByRole("button", { name: "Publish" })).toBeTruthy();
-  // Everybody is "everyone in the organization", never a team: a team is one group inside it.
-  expect(
-    within(dialog).getByRole("combobox", { name: /^Published to/ }).textContent,
-  ).toContain("Everyone in the organization");
+  // One row says where it stands and holds the one thing to do about it.
+  expect(await view.findByText("Not published")).toBeTruthy();
+  expect(view.getByText("Only you can use it.")).toBeTruthy();
   expect(view.queryByRole("button", { name: "Unpublish" })).toBeNull();
+  await user.click(view.getByRole("button", { name: "Publish" }));
+  const dialog = await view.findByRole("dialog", { name: "Publish Bot" });
+  // Everybody is "everyone in the organization", never a team: a team is one group inside it.
+  // It is the answer unless told otherwise, and the answer is Publish.
+  expect(
+    within(dialog)
+      .getByRole("radio", { name: "Everyone in the organization" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(within(dialog).getByRole("button", { name: "Publish" })).toBeTruthy();
 });
 
 test("publishing to everyone in the organization sends no people and no teams", async () => {
   serving([], "user");
   const view = draw(BOT);
   const user = userEvent.setup({ document });
-  await user.click(await view.findByRole("button", { name: /Audience/ }));
-  const dialog = await view.findByRole("dialog", { name: "Publish" });
-  await user.click(within(dialog).getByRole("button", { name: "Publish" }));
+  await user.click(await view.findByRole("button", { name: "Publish" }));
+  const dialog = await view.findByRole("dialog", { name: "Publish Bot" });
+  submit(within(dialog).getByRole("button", { name: "Publish" }));
   await waitFor(() =>
     expect(writes).toEqual([
       {
@@ -178,10 +199,12 @@ test("publishing to a team ticks it in the organization's teams and sends the te
   serving([], "user");
   const view = draw(BOT);
   const user = userEvent.setup({ document });
-  await user.click(await view.findByRole("button", { name: /Audience/ }));
-  await user.click(view.getByRole("combobox", { name: /^Published to/ }));
+  await user.click(await view.findByRole("button", { name: "Publish" }));
+  const dialog = await view.findByRole("dialog", { name: "Publish Bot" });
+  // Both answers are on show; the fields for people and teams come with the second.
+  expect(within(dialog).queryByLabelText("People, by email")).toBeNull();
   await user.click(
-    await view.findByRole("option", { name: "Specific people or teams" }),
+    within(dialog).getByRole("radio", { name: "People or teams" }),
   );
   // The organization's teams, each to tick. Nothing is typed: there is no group field.
   const teams = await view.findByRole("group", { name: "Teams" });
@@ -194,7 +217,7 @@ test("publishing to a team ticks it in the organization's teams and sends the te
   expect(view.queryByText("Directory groups")).toBeNull();
   await user.click(within(teams).getByRole("checkbox", { name: "Sales" }));
   await user.type(view.getByLabelText("People, by email"), "a@example.test");
-  await user.click(view.getByRole("button", { name: "Publish" }));
+  submit(within(dialog).getByRole("button", { name: "Publish" }));
   await waitFor(() =>
     expect(writes).toEqual([
       {
@@ -251,7 +274,7 @@ test("a Bot published to teams names them, and its directory groups from before 
 
   // Adding a team keeps the group and the person.
   await user.click(within(teams).getByRole("checkbox", { name: "Support" }));
-  await user.click(view.getByRole("button", { name: "Update" }));
+  submit(view.getByRole("button", { name: "Update" }));
   await waitFor(() =>
     expect(writes).toEqual([
       {
@@ -273,10 +296,10 @@ test("with no teams yet, the publish dialog says where they are made", async () 
   serving([], "user", []);
   const view = draw(BOT);
   const user = userEvent.setup({ document });
-  await user.click(await view.findByRole("button", { name: /Audience/ }));
-  await user.click(view.getByRole("combobox", { name: /^Published to/ }));
+  await user.click(await view.findByRole("button", { name: "Publish" }));
+  const dialog = await view.findByRole("dialog", { name: "Publish Bot" });
   await user.click(
-    await view.findByRole("option", { name: "Specific people or teams" }),
+    within(dialog).getByRole("radio", { name: "People or teams" }),
   );
   expect(
     await view.findByText(
@@ -322,21 +345,24 @@ test("Publish is offered for a Bot of yours missing from the Team Bots list, and
   // Another of your Bots is published; this one isn't, so it is yours to publish.
   serving([teamBotOf("receipts", "Receipts")], "user");
   const view = draw(BOT);
-  expect(await view.findByRole("heading", { name: "Publish" })).toBeTruthy();
+  expect(await view.findByRole("button", { name: "Publish" })).toBeTruthy();
   expect(view.getByText("Only you can use it.")).toBeTruthy();
   cleanup();
 
   serving([], "user");
   const theirs = draw({ ...BOT, mine: false, canManage: false });
   expect(await theirs.findByText("Not published")).toBeTruthy();
-  expect(theirs.queryByRole("heading", { name: "Publish" })).toBeNull();
+  expect(theirs.queryByRole("button", { name: "Publish" })).toBeNull();
   expect(theirs.queryByRole("button", { name: /Audience/ })).toBeNull();
 });
 
 test("an admin assigns a published Bot to a team chosen from the organization's, but can't publish someone else's", async () => {
   serving([{ ...PUBLISHED, mine: false }], "admin");
   const view = draw({ ...BOT, mine: false });
-  expect(await view.findByText("Not assigned to anyone")).toBeTruthy();
+  // The empty state is said in the row that fixes it.
+  expect(
+    (await view.findByRole("button", { name: /Assign to a team/ })).textContent,
+  ).toContain("Not assigned to anyone");
   expect(view.queryByRole("button", { name: /Audience/ })).toBeNull();
   expect(view.queryByRole("button", { name: "Update" })).toBeNull();
   expect(view.queryByRole("button", { name: "Unpublish" })).toBeNull();
@@ -352,7 +378,7 @@ test("an admin assigns a published Bot to a team chosen from the organization's,
     (await view.findAllByRole("option")).map((option) => option.textContent),
   ).toEqual(["Everyone in the organization", "Sales", "Support"]);
   await user.click(view.getByRole("option", { name: "Sales" }));
-  await user.click(assign);
+  submit(assign);
   await waitFor(() =>
     expect(writes).toEqual([
       {
@@ -385,7 +411,7 @@ test("an admin assigns a published Bot to everyone in the organization", async (
   await user.click(
     view.getByRole("option", { name: "Everyone in the organization" }),
   );
-  await user.click(within(dialog).getByRole("button", { name: "Assign" }));
+  submit(within(dialog).getByRole("button", { name: "Assign" }));
   await waitFor(() =>
     expect(writes).toEqual([
       {

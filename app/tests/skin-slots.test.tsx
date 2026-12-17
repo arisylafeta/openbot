@@ -263,7 +263,7 @@ function conversationRoutes(path: string) {
 }
 
 test.each([
-  // Every request fails here, so the conversation is named once it could not be loaded.
+  // Every request fails here: the conversation is named while it loads and once it could not be.
   ["a conversation with one Bot", "/channel/c-1", "Conversation"],
   ["a group conversation", "/group/g-1", "Group"],
   ["a new conversation", "/channel/new", "To:"],

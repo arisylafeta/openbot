@@ -1,11 +1,11 @@
 import { IconDeviceMobile, IconDevices, IconSend } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { Pill, type PillTone, useConfirm } from "@/components/liquid";
+import { QuietRow } from "@/components/settings/quiet-row";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -64,9 +64,29 @@ const STATE: Partial<Record<string, string>> = {
   opted_out: "Not sent",
 };
 
+const STATE_TONE: Partial<Record<string, PillTone>> = {
+  queued: "neutral",
+  running: "neutral",
+  accepted: "neutral",
+  sent: "neutral",
+  delivered: "success",
+  failed: "danger",
+  unknown: "warning",
+  opted_out: "neutral",
+};
+
+/** A day and a time, short: "Dec 16, 9:12 AM" in the reader's own locale. */
+const WHEN = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
 /**
- * A delivery's line under its kind: how it went out, where it got to, and when. A state a newer
- * server sends that this app doesn't know is left out.
+ * A delivery as one line of words: how it went out, where it got to, and when. A state a newer
+ * server sends that this app doesn't know is left out. The row itself puts the state in a pill on
+ * the title's line and the rest under it.
  */
 export function deliveryLine(
   delivery: Pick<Delivery, "transport" | "state" | "createdAt">,
@@ -74,7 +94,7 @@ export function deliveryLine(
   return [
     CHANNEL[delivery.transport],
     STATE[delivery.state],
-    new Date(delivery.createdAt).toLocaleString(),
+    WHEN.format(new Date(delivery.createdAt)),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -84,21 +104,39 @@ export function deliveryLine(
 export function NativeDevices() {
   const devices = useQuery(devicesQueryOptions());
   const remove = useMutation(removePushDeviceMutationOptions(queryClient));
-  const error = devices.error ?? remove.error;
+  const { confirm, dialog } = useConfirm();
   return (
     <PageSection
-      description="Sign in to the OpenBot app on your phone and turn on notifications to add it here."
+      // With nothing listed the row below says this itself.
+      description={
+        devices.data?.length
+          ? "Sign in to the OpenBot app on another phone and turn on notifications to add it."
+          : undefined
+      }
       title="Your devices"
     >
-      {error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {error.message}
-        </p>
+      {devices.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void devices.refetch()}
+          retrying={devices.isRefetching}
+        >
+          Couldn't load your devices.
+        </InlineNotice>
       ) : null}
-      {devices.isPending || !devices.data ? null : devices.data.length === 0 ? (
-        <PageEmpty icon={IconDevices} title="No devices yet">
-          Phones and computers you sign in on show up here.
-        </PageEmpty>
+      {remove.error ? (
+        <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
+      ) : null}
+      {dialog}
+      {devices.isPending ? (
+        <LoadingRows label="Loading your devices" rows={1} />
+      ) : !devices.data ? null : devices.data.length === 0 ? (
+        <PageRows>
+          <QuietRow icon={IconDevices} title="No devices yet">
+            Sign in to the OpenBot app on your phone and turn on notifications
+            to add it here.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {devices.data.map((device, index) => (
@@ -114,9 +152,18 @@ export function NativeDevices() {
                 <ItemActions>
                   <Button
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(device.id)}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: `Remove this ${PLATFORM[device.platform]} device?`,
+                        description:
+                          "It stops receiving notifications. Turn them on again in the OpenBot app to add it back.",
+                        confirmLabel: "Remove device",
+                        tone: "destructive",
+                      });
+                      if (yes) remove.mutate(device.id);
+                    }}
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     Remove
                   </Button>
@@ -136,15 +183,22 @@ export function RecentDeliveries() {
   return (
     <PageSection title="Recent deliveries">
       {deliveries.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {deliveries.error.message}
-        </p>
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void deliveries.refetch()}
+          retrying={deliveries.isRefetching}
+        >
+          Couldn't load your recent deliveries.
+        </InlineNotice>
       ) : null}
-      {deliveries.isPending || !deliveries.data ? null : deliveries.data
-          .length === 0 ? (
-        <PageEmpty icon={IconSend} title="No deliveries yet">
-          Notifications sent to your devices show up here.
-        </PageEmpty>
+      {deliveries.isPending ? (
+        <LoadingRows label="Loading recent deliveries" rows={1} />
+      ) : !deliveries.data ? null : deliveries.data.length === 0 ? (
+        <PageRows>
+          <QuietRow icon={IconSend} title="No deliveries yet">
+            Updates sent to your phone, Slack or Teams show up here.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {deliveries.data.map((delivery, index) => (
@@ -155,10 +209,31 @@ export function RecentDeliveries() {
                   <IconSend />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
-                  <ItemDescription>{deliveryLine(delivery)}</ItemDescription>
+                  {/*
+                   * The state on the title's line, as Setup's rows have it, so the lines under it
+                   * have the row's whole width on a phone.
+                   */}
+                  <div className="flex items-start justify-between gap-3">
+                    <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
+                    {/* A state a newer server sends that this app doesn't know gets no pill. */}
+                    {STATE[delivery.state] ? (
+                      <Pill dot tone={STATE_TONE[delivery.state] ?? "neutral"}>
+                        {STATE[delivery.state]}
+                      </Pill>
+                    ) : null}
+                  </div>
+                  <ItemDescription>
+                    {CHANNEL[delivery.transport]} ·{" "}
+                    <time
+                      className="tabular-nums"
+                      dateTime={delivery.createdAt}
+                    >
+                      {WHEN.format(new Date(delivery.createdAt))}
+                    </time>
+                  </ItemDescription>
+                  {/* Why it failed, in the row's own quiet voice: the pill already says that it did. */}
                   {delivery.error ? (
-                    <ItemDescription className="line-clamp-none text-destructive">
+                    <ItemDescription className="line-clamp-none">
                       {delivery.error}
                     </ItemDescription>
                   ) : null}
